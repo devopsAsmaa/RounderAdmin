@@ -252,6 +252,16 @@ class ApiBookingService
                 'en' => 'Order Accepted',
                 'ur' => 'آرڈر قبول کر لیا گیا ہے',
             ],
+            BookingStatusCode::DelegateAccepted->value => [
+                'ar' => 'تم القبول من قبل المندوب',
+                'en' => 'Accepted by Delegate',
+                'ur' => 'نمائندے کی طرف سے قبول کر لیا گیا',
+            ],
+            BookingStatusCode::DelegateRejected->value => [
+                'ar' => 'تم الرفض من قبل المندوب',
+                'en' => 'Rejected by Delegate',
+                'ur' => 'نمائندے کی طرف سے مسترد کر دیا گیا',
+            ],
             BookingStatusCode::InProgress->value => [
                 'ar' => 'الفني في الطريق',
                 'en' => 'Technician On The Way',

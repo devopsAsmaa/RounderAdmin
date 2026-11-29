@@ -9,6 +9,8 @@ use App\Modules\Bookings\Requests\AdminServiceOrderAdminIndexRequest;
 use App\Modules\Bookings\Requests\AdminServiceOrderAdminShowRequest;
 use App\Modules\Bookings\Requests\AdminServiceOrderAdminUpdateRequest;
 use App\Modules\Bookings\Requests\AdminServiceOrderAdminBulkUpdateRequest;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /** متحكم HTTP لمجال Bookings؛ يفوض جميع العمليات إلى الخدمة. */
 class ServiceOrderAdminController extends Controller
@@ -32,6 +34,16 @@ class ServiceOrderAdminController extends Controller
     public function index(AdminServiceOrderAdminIndexRequest $request): \Illuminate\Contracts\View\View
     {
         return view('admin.service-orders.index', $this->service->index($request->validated(), $request->user()));
+    }
+
+    /**
+     * تصدير طلبات الخدمات إلى ملف Excel (.xlsx) بناءً على الفلاتر المحددة.
+     * @param Request $request
+     * @return BinaryFileResponse
+     */
+    public function export(Request $request): BinaryFileResponse
+    {
+        return $this->service->export($request->query(), $request->user());
     }
 
     /**

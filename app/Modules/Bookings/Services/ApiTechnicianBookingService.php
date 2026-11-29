@@ -11,6 +11,7 @@ use App\Modules\Bookings\Events\BookingsChanged;
 use App\Modules\Bookings\Models\Booking;
 use App\Modules\Bookings\Models\BookingProviderAssignment;
 use App\Modules\Bookings\Models\BookingStatus;
+use App\Modules\Bookings\Models\BookingStatusTranslation;
 use App\Modules\Bookings\Models\BookingStatusHistory;
 use App\Modules\Identity\Models\User;
 use App\Modules\Identity\Services\SMS;
@@ -93,6 +94,7 @@ class ApiTechnicianBookingService
             $query->whereHas('status', fn ($q) => $q->whereIn('code', [
                 BookingStatusCode::Pending->value,
                 BookingStatusCode::Confirmed->value,
+                BookingStatusCode::DelegateAccepted->value,
                 BookingStatusCode::InProgress->value,
             ]));
         } elseif ($tab === 'completed') {
@@ -173,6 +175,7 @@ class ApiTechnicianBookingService
         $statusCode = $booking->status?->code;
         $confirmableStatuses = [
             BookingStatusCode::Confirmed->value,
+            BookingStatusCode::DelegateAccepted->value,
             BookingStatusCode::InProgress->value,
         ];
 
@@ -260,6 +263,7 @@ class ApiTechnicianBookingService
         $statusCode = $booking->status?->code;
         $confirmableStatuses = [
             BookingStatusCode::Confirmed->value,
+            BookingStatusCode::DelegateAccepted->value,
             BookingStatusCode::InProgress->value,
         ];
 
@@ -470,6 +474,220 @@ class ApiTechnicianBookingService
     }
 
     /**
+     * قبول الفني للطلب المسند إليه.
+     * @param int $bookingId
+     * @param array $input
+     * @param ?User $actor
+     * @return array<string, mixed>
+     */
+    public function acceptOrder(int $bookingId, array $input, ?User $actor): array
+    {
+        $this->ensureTechnician($actor);
+
+        $booking = Booking::query()
+            ->with(['resident', 'status'])
+            ->where('technician_id', $actor->id)
+            ->whereKey($bookingId)
+            ->first();
+
+        DomainViolation::unless($booking, FailureReason::NotFound, __('Order not found or not assigned to you.'));
+
+        $acceptedStatus = $this->getOrCreateBookingStatus(BookingStatusCode::DelegateAccepted->value);
+
+        return DB::transaction(function () use ($booking, $bookingId, $input, $actor, $acceptedStatus) {
+            $booking->update([
+                'booking_status_id' => $acceptedStatus->id,
+                'updated_at' => now(),
+            ]);
+
+            BookingStatusHistory::query()->create([
+                'booking_id' => $bookingId,
+                'booking_status_id' => $acceptedStatus->id,
+                ...AdminActor::attributes($actor, 'changed_by'),
+                'note' => $input['note'] ?? __('Order accepted by technician/delegate.'),
+                'created_at' => now(),
+            ]);
+
+            if ($booking->resident_id) {
+                $typeId = NotificationType::query()->where('code', 'booking_status_changed')->value('id');
+                if ($typeId) {
+                    $locale = app()->getLocale();
+                    $stageName = $this->formatStageName($acceptedStatus->code, $locale);
+                    ResidentNotification::query()->create([
+                        'user_id' => $booking->resident_id,
+                        'notification_type_id' => $typeId,
+                        'reference_type' => 'booking',
+                        'reference_id' => $bookingId,
+                        'title' => __('Order accepted'),
+                        'body' => __('Your order #:id has been accepted by technician/delegate.', ['id' => $bookingId]),
+                        'read_at' => null,
+                    ]);
+                }
+            }
+
+            DB::afterCommit(fn () => event(new BookingsChanged(Operation::ApiTechnicianAcceptOrder, $actor?->id)));
+
+            $refreshed = $booking->fresh([
+                'service.translations',
+                'subService.translations',
+                'status.translations',
+                'resident',
+                'home.city',
+                'residentHome',
+                'bookingMedia',
+            ]);
+
+            return [
+                'status' => true,
+                'message' => __('Order accepted successfully.'),
+                'data' => [
+                    'order' => $this->formatOrder($refreshed),
+                ],
+            ];
+        });
+    }
+
+    /**
+     * اعتذار / رفض الفني للطلب المسند إليه.
+     * @param int $bookingId
+     * @param array $input
+     * @param ?User $actor
+     * @return array<string, mixed>
+     */
+    public function declineOrder(int $bookingId, array $input, ?User $actor): array
+    {
+        $this->ensureTechnician($actor);
+
+        $booking = Booking::query()
+            ->with(['resident', 'status'])
+            ->where('technician_id', $actor->id)
+            ->whereKey($bookingId)
+            ->first();
+
+        DomainViolation::unless($booking, FailureReason::NotFound, __('Order not found or not assigned to you.'));
+
+        $reason = $input['reason'] ?? $input['note'] ?? __('Assignment declined by technician.');
+        $rejectedStatus = $this->getOrCreateBookingStatus(BookingStatusCode::DelegateRejected->value);
+
+        return DB::transaction(function () use ($booking, $bookingId, $actor, $reason, $rejectedStatus) {
+            // تحديث حالة الطلب إلى (تم الرفض من قبل المندوب) وإلغاء إسناد الفني
+            $booking->update([
+                'booking_status_id' => $rejectedStatus->id,
+                'technician_id' => null,
+                'updated_at' => now(),
+            ]);
+
+            BookingStatusHistory::query()->create([
+                'booking_id' => $bookingId,
+                'booking_status_id' => $rejectedStatus->id,
+                ...AdminActor::attributes($actor, 'changed_by'),
+                'note' => __('Technician :name declined order. Reason: :reason', [
+                    'name' => $actor->name,
+                    'reason' => $reason,
+                ]),
+                'created_at' => now(),
+            ]);
+
+            DB::afterCommit(fn () => event(new BookingsChanged(Operation::ApiTechnicianDeclineOrder, $actor?->id)));
+
+            return [
+                'status' => true,
+                'message' => __('Order declined and unassigned successfully.'),
+                'data' => [
+                    'booking_id' => $bookingId,
+                    'is_assigned' => false,
+                    'reason' => $reason,
+                ],
+            ];
+        });
+    }
+
+    /**
+     * بدء تنفيذ الطلب ورفع صورة قبل العمل (image_before).
+     * @param int $bookingId
+     * @param array $input
+     * @param ?User $actor
+     * @return array<string, mixed>
+     */
+    public function startOrder(int $bookingId, array $input, ?User $actor): array
+    {
+        $this->ensureTechnician($actor);
+
+        $booking = Booking::query()
+            ->with(['resident', 'status'])
+            ->where('technician_id', $actor->id)
+            ->whereKey($bookingId)
+            ->first();
+
+        DomainViolation::unless($booking, FailureReason::NotFound, __('Order not found or not assigned to you.'));
+
+        $inProgressStatus = BookingStatus::query()->where('code', BookingStatusCode::InProgress->value)->firstOrFail();
+
+        return DB::transaction(function () use ($booking, $bookingId, $input, $actor, $inProgressStatus) {
+            $imageFile = $input['image_before'] ?? null;
+            $media = null;
+            if ($imageFile instanceof \Illuminate\Http\UploadedFile) {
+                $media = $this->mediaStorage->store($booking, $imageFile, $actor, 'before');
+            }
+
+            $booking->update([
+                'booking_status_id' => $inProgressStatus->id,
+                'updated_at' => now(),
+            ]);
+
+            BookingStatusHistory::query()->create([
+                'booking_id' => $bookingId,
+                'booking_status_id' => $inProgressStatus->id,
+                ...AdminActor::attributes($actor, 'changed_by'),
+                'note' => $input['note'] ?? __('Order started by technician with before work image.'),
+                'created_at' => now(),
+            ]);
+
+            if ($booking->resident_id) {
+                $typeId = NotificationType::query()->where('code', 'booking_status_changed')->value('id');
+                if ($typeId) {
+                    $locale = app()->getLocale();
+                    $stageName = $this->formatStageName($inProgressStatus->code, $locale);
+                    ResidentNotification::query()->create([
+                        'user_id' => $booking->resident_id,
+                        'notification_type_id' => $typeId,
+                        'reference_type' => 'booking',
+                        'reference_id' => $bookingId,
+                        'title' => __('Technician started work'),
+                        'body' => __('Technician has started work on order #:id.', ['id' => $bookingId]),
+                        'read_at' => null,
+                    ]);
+                }
+            }
+
+            DB::afterCommit(fn () => event(new BookingsChanged(Operation::ApiTechnicianStartOrder, $actor?->id)));
+
+            $refreshed = $booking->fresh([
+                'service.translations',
+                'subService.translations',
+                'status.translations',
+                'resident',
+                'home.city',
+                'residentHome',
+                'bookingMedia',
+            ]);
+
+            return [
+                'status' => true,
+                'message' => __('Order started successfully with before image.'),
+                'data' => [
+                    'order' => $this->formatOrder($refreshed),
+                    'before_image' => $media ? [
+                        'id' => $media->id,
+                        'url' => $media->url,
+                        'kind' => $media->kind,
+                    ] : null,
+                ],
+            ];
+        });
+    }
+
+    /**
      * تشكيل كائن الطلب للعرض في الـ API.
      * @param Booking $booking
      * @param string|null $locale
@@ -485,6 +703,7 @@ class ApiTechnicianBookingService
         $home = $booking->home;
         $residentHome = $booking->residentHome;
 
+        $beforeMedia = $booking->bookingMedia->where('kind', 'before')->values();
         $afterMedia = $booking->bookingMedia->where('kind', 'after')->values();
 
         $result = [
@@ -519,8 +738,21 @@ class ApiTechnicianBookingService
             'scheduled_at' => $booking->scheduled_at,
             'total_amount' => $booking->total_amount,
             'notes' => $booking->notes,
-            'can_confirm' => in_array($code, [BookingStatusCode::Confirmed->value, BookingStatusCode::InProgress->value], true),
+            'can_accept' => in_array($code, [BookingStatusCode::Pending->value, BookingStatusCode::Confirmed->value, BookingStatusCode::DelegateRejected->value], true) && $booking->technician_id,
+            'can_start' => in_array($code, [BookingStatusCode::Pending->value, BookingStatusCode::Confirmed->value, BookingStatusCode::DelegateAccepted->value], true),
+            'can_confirm' => in_array($code, [BookingStatusCode::Confirmed->value, BookingStatusCode::DelegateAccepted->value, BookingStatusCode::InProgress->value], true),
+            'has_before_image' => $beforeMedia->isNotEmpty(),
             'has_after_image' => $afterMedia->isNotEmpty(),
+            'before_images' => $beforeMedia->map(fn ($m) => [
+                'id' => $m->id,
+                'url' => $m->url,
+                'kind' => $m->kind,
+            ])->values(),
+            'after_images' => $afterMedia->map(fn ($m) => [
+                'id' => $m->id,
+                'url' => $m->url,
+                'kind' => $m->kind,
+            ])->values(),
             'images' => $booking->bookingMedia->map(fn ($m) => [
                 'id' => $m->id,
                 'url' => $m->url,
@@ -564,6 +796,16 @@ class ApiTechnicianBookingService
                 'en' => 'Order Accepted',
                 'ur' => 'آرڈر قبول کر لیا گیا ہے',
             ],
+            BookingStatusCode::DelegateAccepted->value => [
+                'ar' => 'تم القبول من قبل المندوب',
+                'en' => 'Accepted by Delegate',
+                'ur' => 'نمائندے کی طرف سے قبول کر لیا گیا',
+            ],
+            BookingStatusCode::DelegateRejected->value => [
+                'ar' => 'تم الرفض من قبل المندوب',
+                'en' => 'Rejected by Delegate',
+                'ur' => 'نمائندے کی طرف سے مسترد کر دیا گیا',
+            ],
             BookingStatusCode::InProgress->value => [
                 'ar' => 'الفني في الطريق',
                 'en' => 'Technician On The Way',
@@ -582,6 +824,44 @@ class ApiTechnicianBookingService
         ];
 
         return $names[$code][$locale] ?? ($names[$code]['ar'] ?? $code);
+    }
+
+    /**
+     * إرجاع كائن الحالة أو إنشاؤه مع الترجمات إن لم يكن موجوداً.
+     * @param string $code
+     * @return BookingStatus
+     */
+    public function getOrCreateBookingStatus(string $code): BookingStatus
+    {
+        $status = BookingStatus::query()->where('code', $code)->first();
+        if ($status) {
+            return $status;
+        }
+
+        $names = [
+            BookingStatusCode::DelegateAccepted->value => [
+                'ar' => 'تم القبول من قبل المندوب',
+                'en' => 'Accepted by delegate',
+                'ur' => 'نمائندے کی طرف سے قبول',
+            ],
+            BookingStatusCode::DelegateRejected->value => [
+                'ar' => 'تم الرفض من قبل المندوب',
+                'en' => 'Rejected by delegate',
+                'ur' => 'نمائندے کی طرف سے مسترد',
+            ],
+        ];
+
+        $status = BookingStatus::query()->create(['code' => $code]);
+        if (isset($names[$code])) {
+            foreach ($names[$code] as $locale => $name) {
+                BookingStatusTranslation::query()->updateOrCreate(
+                    ['booking_status_id' => $status->id, 'locale' => $locale],
+                    ['name' => $name]
+                );
+            }
+        }
+
+        return $status;
     }
 
     /**

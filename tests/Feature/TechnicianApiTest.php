@@ -687,4 +687,137 @@ class TechnicianApiTest extends TestCase
         $this->assertEquals(300.0, (float) $commissionEntry->gross_amount);
         $this->assertEquals(60.0, (float) $commissionEntry->commission_amount);
     }
+
+    public function test_technician_complete_lifecycle_get_accept_start_with_before_photo_and_finish_with_after_photo(): void
+    {
+        Sanctum::actingAs($this->technician);
+
+        // 1. GET order
+        $getResponse = $this->getJson('/api/v1/technician/orders/' . $this->booking->id);
+        $getResponse->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.id', $this->booking->id)
+            ->assertJsonPath('data.client.name', $this->resident->name);
+
+        // 2. ACCEPT order
+        $acceptResponse = $this->postJson('/api/v1/technician/orders/' . $this->booking->id . '/accept', [
+            'note' => 'تم استلام الطلب وتأكيد القبول من الفني',
+        ]);
+        $acceptResponse->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.order.status.code', BookingStatusCode::DelegateAccepted->value)
+            ->assertJsonPath('data.order.status.name', 'تم القبول من قبل المندوب');
+
+        $acceptedStatusId = BookingStatus::query()->where('code', BookingStatusCode::DelegateAccepted->value)->value('id');
+        $this->assertSame($acceptedStatusId, $this->booking->fresh()->booking_status_id);
+
+        // 3. START order with image_before
+        $beforeImage = UploadedFile::fake()->image('work_before.jpg', 640, 480);
+        $startResponse = $this->postJson('/api/v1/technician/orders/' . $this->booking->id . '/start', [
+            'image_before' => $beforeImage,
+            'note' => 'وصلت للموقع وتم فحص العطل والتقاط صورة قبل البدء',
+        ]);
+        $startResponse->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.order.status.code', BookingStatusCode::InProgress->value)
+            ->assertJsonPath('data.order.has_before_image', true);
+
+        $inProgressStatusId = BookingStatus::query()->where('code', BookingStatusCode::InProgress->value)->value('id');
+        $this->assertSame($inProgressStatusId, $this->booking->fresh()->booking_status_id);
+        $this->assertTrue(BookingMedia::query()->where('booking_id', $this->booking->id)->where('kind', 'before')->exists());
+
+        // 4. Send OTP
+        $otpResponse = $this->postJson('/api/v1/technician/orders/' . $this->booking->id . '/send-otp');
+        $otpResponse->assertStatus(200);
+        $otp = $otpResponse->json('data.otp') ?? '542187';
+
+        // 5. FINISH order with image_after and OTP
+        $afterImage = UploadedFile::fake()->image('work_after.jpg', 640, 480);
+        $finishResponse = $this->postJson('/api/v1/technician/orders/' . $this->booking->id . '/finish', [
+            'otp' => $otp,
+            'image_after' => $afterImage,
+            'note' => 'تم إنجاز الصيانة بالكامل وتأكيد العميل برمز التحقق',
+        ]);
+        $finishResponse->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.order.status.code', BookingStatusCode::Completed->value)
+            ->assertJsonPath('data.order.has_after_image', true);
+
+        $completedStatusId = BookingStatus::query()->where('code', BookingStatusCode::Completed->value)->value('id');
+        $this->assertSame($completedStatusId, $this->booking->fresh()->booking_status_id);
+        $this->assertTrue(BookingMedia::query()->where('booking_id', $this->booking->id)->where('kind', 'after')->exists());
+    }
+
+    public function test_technician_can_decline_assigned_order(): void
+    {
+        Sanctum::actingAs($this->technician);
+
+        $declineResponse = $this->postJson('/api/v1/technician/orders/' . $this->booking->id . '/decline', [
+            'reason' => 'الفني خارج نطاق تغطية الحي حالياً',
+        ]);
+
+        $declineResponse->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.is_assigned', false);
+
+        $rejectedStatusId = BookingStatus::query()->where('code', BookingStatusCode::DelegateRejected->value)->value('id');
+        $this->assertSame($rejectedStatusId, $this->booking->fresh()->booking_status_id);
+        $this->assertNull($this->booking->fresh()->technician_id);
+    }
+
+    public function test_technician_emergency_lifecycle_accept_start_with_before_image_and_decline(): void
+    {
+        Sanctum::actingAs($this->technician);
+
+        $type = EmergencyType::query()->firstOrCreate(['code' => 'gas_leak_test', 'is_active' => true]);
+        $receivedStatus = EmergencyRequestStatus::query()->where('code', EmergencyStatusCode::Received->value)->first();
+
+        $emergency = EmergencyRequest::query()->create([
+            'resident_id' => $this->resident->id,
+            'resident_home_id' => $this->booking->resident_home_id,
+            'home_id' => $this->booking->home_id,
+            'emergency_type_id' => $type->id,
+            'status_id' => $receivedStatus->id,
+            'reference' => 'RD-EM-CYCLE-01',
+            'contact_phone' => '0551122334',
+            'location_details' => 'شقة 101',
+            'description' => 'بلاغ تجريبي لاختبار دورة الفني',
+            'requested_at' => now(),
+            'handled_by' => $this->technician->id,
+        ]);
+
+        // 1. ACCEPT emergency
+        $acceptResponse = $this->postJson('/api/v1/technician/emergencies/' . $emergency->id . '/accept', [
+            'note' => 'تم قبول بلاغ الطوارئ وجارٍ التجهيز',
+        ]);
+        $acceptResponse->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.emergency.status.code', EmergencyStatusCode::DelegateAccepted->value)
+            ->assertJsonPath('data.emergency.status.name', 'تم القبول من قبل المندوب');
+
+        $acceptedEmergencyStatusId = EmergencyRequestStatus::query()->where('code', EmergencyStatusCode::DelegateAccepted->value)->value('id');
+        $this->assertSame($acceptedEmergencyStatusId, $emergency->fresh()->status_id);
+
+        // 2. START emergency with image_before
+        $beforeImage = UploadedFile::fake()->image('emergency_before.jpg', 640, 480);
+        $startResponse = $this->postJson('/api/v1/technician/emergencies/' . $emergency->id . '/start', [
+            'image_before' => $beforeImage,
+            'note' => 'بدأنا التوجه للموقع وصورة المعاينة الأولى',
+        ]);
+        $startResponse->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.emergency.status.code', EmergencyStatusCode::OnTheWay->value);
+
+        // 3. DECLINE emergency
+        $declineResponse = $this->postJson('/api/v1/technician/emergencies/' . $emergency->id . '/decline', [
+            'reason' => 'تعذر المتابعة بسبب ظروف طارئة',
+        ]);
+        $declineResponse->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.is_assigned', false);
+
+        $rejectedEmergencyStatusId = EmergencyRequestStatus::query()->where('code', EmergencyStatusCode::DelegateRejected->value)->value('id');
+        $this->assertSame($rejectedEmergencyStatusId, $emergency->fresh()->status_id);
+        $this->assertNull($emergency->fresh()->handled_by);
+    }
 }

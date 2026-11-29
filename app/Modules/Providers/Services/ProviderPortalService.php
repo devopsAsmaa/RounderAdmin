@@ -24,9 +24,15 @@ use App\Modules\Properties\Models\City;
 use App\Modules\Properties\Models\Region;
 use App\Modules\Properties\Models\ResidentHome;
 use App\Modules\Providers\Enums\ContractStatusCode;
+use App\Modules\Providers\Models\ProviderCommissionEntry;
 use App\Modules\Providers\Models\ProviderContract;
 use App\Modules\Providers\Models\ProviderContractStatus;
 use App\Modules\Providers\Models\ProviderProfile;
+use App\Modules\Providers\Models\ProviderTransfer;
+use App\Modules\Settings\Models\CompanySetting;
+use App\Services\RichTextSanitizer;
+use App\Services\SimpleXlsxGenerator;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use App\Modules\Emergencies\Models\EmergencyRequestStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -92,11 +98,39 @@ class ProviderPortalService
 
         $contract = $profile->contracts()->with('status')->latest('id')->first();
         if (!$contract || $contract->status?->code !== ContractStatusCode::Active->value
-            || ($contract->ends_on && $contract->ends_on->lt(today())) || blank($contract->terms)) {
+            || ($contract->ends_on && $contract->ends_on->lt(today()))) {
             throw ValidationException::withMessages(['contract' => __('The provider contract is not ready for acceptance.')]);
         }
 
+        if (blank($contract->terms)) {
+            $this->ensureContractTerms($contract, $profile);
+        }
+
         $profile->update(['contract_accepted_at' => now()]);
+    }
+
+    public function ensureContractTerms(ProviderContract $contract, ProviderProfile $profile): string
+    {
+        if (!blank($contract->terms)) {
+            return app(RichTextSanitizer::class)->clean($contract->terms);
+        }
+
+        $companySettings = CompanySetting::current();
+        $generatedTerms = view('admin.providers.partials.contract-template-content', [
+            'provider' => $profile,
+            'contract' => $contract,
+            'companySettings' => $companySettings,
+        ])->render();
+
+        if ($contract->reference && str_contains($generatedTerms, 'يُصدر تلقائياً عند الحفظ')) {
+            $generatedTerms = str_replace('يُصدر تلقائياً عند الحفظ', e($contract->reference), $generatedTerms);
+        }
+
+        $cleanTerms = app(RichTextSanitizer::class)->clean($generatedTerms);
+
+        $contract->update(['terms' => $cleanTerms]);
+
+        return $cleanTerms;
     }
 
     public function contractFor(ProviderProfile $profile): ?ProviderContract
@@ -104,24 +138,423 @@ class ProviderPortalService
         return $profile->contracts()->with('status')->latest('id')->first();
     }
 
-    public function financialAccount(ProviderProfile $profile): array
+    public function financialAccount(ProviderProfile $profile, array $filters = []): array
     {
-        $entries = $profile->providerCommissionEntries()->with([
+        // 1. Single aggregate query for commission entries (Gross, Platform Commission, Orders Count, Settled)
+        $entriesAggregates = DB::table('provider_commission_entries as pce')
+            ->leftJoin('provider_commission_statuses as pcs', 'pcs.id', '=', 'pce.status_id')
+            ->where('pce.provider_profile_id', $profile->id)
+            ->selectRaw('
+                COALESCE(SUM(pce.gross_amount), 0) as total_gross,
+                COALESCE(SUM(pce.commission_amount), 0) as total_commission,
+                COUNT(pce.id) as orders_count,
+                COALESCE(SUM(CASE WHEN pcs.code = "settled" THEN pce.commission_amount ELSE 0 END), 0) as total_settled
+            ')
+            ->first();
+
+        $gross = (float) ($entriesAggregates->total_gross ?? 0);
+        $commission = (float) ($entriesAggregates->total_commission ?? 0);
+        $settled = (float) ($entriesAggregates->total_settled ?? 0);
+        $ordersCount = (int) ($entriesAggregates->orders_count ?? 0);
+        $net = $gross - $commission;
+
+        // 2. Single aggregate query for provider transfers (Transfers Total, Transfers Count)
+        $transfersAggregates = DB::table('provider_transfers')
+            ->where('provider_profile_id', $profile->id)
+            ->selectRaw('
+                COALESCE(SUM(amount), 0) as total_transfers,
+                COUNT(id) as transfers_count
+            ')
+            ->first();
+
+        $transfersTotal = (float) ($transfersAggregates->total_transfers ?? 0);
+        $transfersCount = (int) ($transfersAggregates->transfers_count ?? 0);
+        $walletBalance = $net - $transfersTotal;
+
+        // 3. Active Tab determination
+        $activeTab = $filters['tab'] ?? null;
+        if (!in_array($activeTab, ['transfers', 'commissions'], true)) {
+            if (isset($filters['entries_page']) || !empty($filters['status']) || !empty($filters['entry_q']) || !empty($filters['entry_date_from']) || !empty($filters['entry_date_to'])) {
+                $activeTab = 'commissions';
+            } elseif (isset($filters['transfers_page']) || !empty($filters['transfer_q']) || !empty($filters['transfer_date_from']) || !empty($filters['transfer_date_to'])) {
+                $activeTab = 'transfers';
+            } else {
+                $activeTab = 'transfers';
+            }
+        }
+
+        // 4. On-demand / Lazy evaluation of the active tab for maximum database performance
+        if ($activeTab === 'transfers') {
+            $transfersQuery = $profile->transfers();
+
+            if (!empty($filters['transfer_q'])) {
+                $tq = trim((string) $filters['transfer_q']);
+                $transfersQuery->where(function (Builder $query) use ($tq) {
+                    $query->where('reference_number', 'like', "%{$tq}%")
+                        ->orWhere('notes', 'like', "%{$tq}%")
+                        ->orWhere('amount', 'like', "%{$tq}%");
+                });
+            } elseif (!empty($filters['q'])) {
+                $q = trim((string) $filters['q']);
+                $transfersQuery->where(function (Builder $query) use ($q) {
+                    $query->where('reference_number', 'like', "%{$q}%")
+                        ->orWhere('notes', 'like', "%{$q}%")
+                        ->orWhere('amount', 'like', "%{$q}%");
+                });
+            }
+
+            $transferDateFrom = $filters['transfer_date_from'] ?? $filters['date_from'] ?? null;
+            if (!empty($transferDateFrom)) {
+                $transfersQuery->whereDate('transfer_date', '>=', $transferDateFrom);
+            }
+
+            $transferDateTo = $filters['transfer_date_to'] ?? $filters['date_to'] ?? null;
+            if (!empty($transferDateTo)) {
+                $transfersQuery->whereDate('transfer_date', '<=', $transferDateTo);
+            }
+
+            // Single query for filtered transfers aggregate
+            $filteredAggregates = (clone $transfersQuery)
+                ->reorder()
+                ->toBase()
+                ->selectRaw('COALESCE(SUM(amount), 0) as total, COUNT(id) as count')
+                ->first();
+
+            $filteredTransfersTotal = (float) ($filteredAggregates->total ?? 0);
+            $filteredTransfersCount = (int) ($filteredAggregates->count ?? 0);
+
+            $transfers = $transfersQuery
+                ->with('admin:id,name')
+                ->latest('transfer_date')
+                ->latest('id')
+                ->paginate(15, ['*'], 'transfers_page')
+                ->withQueryString();
+
+            // Inactive tab receives an empty LengthAwarePaginator to avoid unnecessary queries
+            $entries = new \Illuminate\Pagination\LengthAwarePaginator(
+                [],
+                $ordersCount,
+                15,
+                1,
+                ['path' => request()->url(), 'pageName' => 'entries_page']
+            );
+            $filteredEntriesGross = $gross;
+            $filteredEntriesCommission = $commission;
+            $filteredEntriesNet = $net;
+            $filteredEntriesCount = $ordersCount;
+        } else {
+            $entriesQuery = $profile->providerCommissionEntries();
+
+            if (!empty($filters['entry_q'])) {
+                $eq = trim((string) $filters['entry_q']);
+                $entriesQuery->where(function (Builder $query) use ($eq) {
+                    $query->where('booking_id', 'like', "%{$eq}%")
+                        ->orWhereHas('emergencyRequest', fn (Builder $er) => $er->where('reference', 'like', "%{$eq}%"))
+                        ->orWhereHas('booking.service.translations', fn (Builder $st) => $st->where('name', 'like', "%{$eq}%"));
+                });
+            } elseif (!empty($filters['q'])) {
+                $q = trim((string) $filters['q']);
+                $entriesQuery->where(function (Builder $query) use ($q) {
+                    $query->where('booking_id', 'like', "%{$q}%")
+                        ->orWhereHas('emergencyRequest', fn (Builder $er) => $er->where('reference', 'like', "%{$q}%"))
+                        ->orWhereHas('booking.service.translations', fn (Builder $st) => $st->where('name', 'like', "%{$q}%"));
+                });
+            }
+
+            if (!empty($filters['status'])) {
+                $entriesQuery->whereHas('status', fn (Builder $query) => $query->where('code', $filters['status']));
+            }
+
+            $entryDateFrom = $filters['entry_date_from'] ?? $filters['date_from'] ?? null;
+            if (!empty($entryDateFrom)) {
+                $entriesQuery->whereDate('calculated_at', '>=', $entryDateFrom);
+            }
+
+            $entryDateTo = $filters['entry_date_to'] ?? $filters['date_to'] ?? null;
+            if (!empty($entryDateTo)) {
+                $entriesQuery->whereDate('calculated_at', '<=', $entryDateTo);
+            }
+
+            // Single query for filtered entries aggregates
+            $filteredAggregates = (clone $entriesQuery)
+                ->reorder()
+                ->toBase()
+                ->selectRaw('COALESCE(SUM(gross_amount), 0) as gross, COALESCE(SUM(commission_amount), 0) as commission, COUNT(id) as count')
+                ->first();
+
+            $filteredEntriesGross = (float) ($filteredAggregates->gross ?? 0);
+            $filteredEntriesCommission = (float) ($filteredAggregates->commission ?? 0);
+            $filteredEntriesNet = $filteredEntriesGross - $filteredEntriesCommission;
+            $filteredEntriesCount = (int) ($filteredAggregates->count ?? 0);
+
+            $entries = $entriesQuery->with([
+                'status',
+                'booking.service.translations',
+                'emergencyRequest.emergencyType.translations',
+            ])
+            ->latest('calculated_at')
+            ->latest('id')
+            ->paginate(15, ['*'], 'entries_page')->withQueryString();
+
+            // Inactive tab receives an empty LengthAwarePaginator to avoid unnecessary queries
+            $transfers = new \Illuminate\Pagination\LengthAwarePaginator(
+                [],
+                $transfersCount,
+                15,
+                1,
+                ['path' => request()->url(), 'pageName' => 'transfers_page']
+            );
+            $filteredTransfersTotal = $transfersTotal;
+            $filteredTransfersCount = $transfersCount;
+        }
+
+        return [
+            'profile' => $profile,
+            'totals' => [
+                'gross' => $gross,
+                'commission' => $commission,
+                'net' => $net,
+                'transfers' => $transfersTotal,
+                'wallet_balance' => $walletBalance,
+                'settled' => $settled,
+                'orders_count' => $ordersCount,
+                'transfers_count' => $transfersCount,
+            ],
+            'transfers' => $transfers,
+            'filteredTransfers' => [
+                'total' => $filteredTransfersTotal,
+                'count' => $filteredTransfersCount,
+            ],
+            'entries' => $entries,
+            'filteredEntries' => [
+                'gross' => $filteredEntriesGross,
+                'commission' => $filteredEntriesCommission,
+                'net' => $filteredEntriesNet,
+                'count' => $filteredEntriesCount,
+            ],
+            'filters' => $filters,
+            'activeTab' => $activeTab,
+        ];
+    }
+
+    /**
+     * تصدير سجل التحويلات البنكية للمزود إلى ملف Excel (.xlsx) يدعم RTL والتنسيق الرسمي.
+     *
+     * @param ProviderProfile $profile
+     * @param array<string, mixed> $filters
+     * @return BinaryFileResponse
+     */
+    public function exportTransfers(ProviderProfile $profile, array $filters = []): BinaryFileResponse
+    {
+        $query = $profile->transfers()->with('admin');
+
+        $transferQ = $filters['transfer_q'] ?? ($filters['q'] ?? null);
+        if (!empty($transferQ)) {
+            $tq = trim((string) $transferQ);
+            $query->where(function (Builder $q) use ($tq) {
+                $q->where('reference_number', 'like', "%{$tq}%")
+                    ->orWhere('notes', 'like', "%{$tq}%");
+            });
+        }
+
+        $transferDateFrom = $filters['transfer_date_from'] ?? ($filters['date_from'] ?? null);
+        if (!empty($transferDateFrom)) {
+            $query->whereDate('transfer_date', '>=', $transferDateFrom);
+        }
+
+        $transferDateTo = $filters['transfer_date_to'] ?? ($filters['date_to'] ?? null);
+        if (!empty($transferDateTo)) {
+            $query->whereDate('transfer_date', '<=', $transferDateTo);
+        }
+
+        $transfers = $query->latest('transfer_date')->latest('id')->get();
+        $totalAmount = (float) $transfers->sum('amount');
+        $transfersCount = $transfers->count();
+
+        $isAr = app()->getLocale() === 'ar';
+
+        $columns = [
+            ['title' => '#', 'width' => 10, 'align' => 'center'],
+            ['title' => $isAr ? 'المبلغ المحول (ر.س)' : 'Transferred amount (SAR)', 'width' => 24, 'align' => 'center', 'is_amount' => true],
+            ['title' => $isAr ? 'رقم الحوالة / المرجع' : 'Reference number', 'width' => 24, 'align' => 'center'],
+            ['title' => $isAr ? 'تاريخ التحويل' : 'Transfer date', 'width' => 18, 'align' => 'center'],
+            ['title' => $isAr ? 'ملاحظات / بيان التحويل' : 'Notes / Description', 'width' => 35, 'align' => $isAr ? 'right' : 'left'],
+            ['title' => $isAr ? 'تاريخ التسجيل' : 'Recorded at', 'width' => 20, 'align' => 'center'],
+        ];
+
+        $curr = $isAr ? ' ر.س' : ' SAR';
+        $rows = [];
+        foreach ($transfers as $t) {
+            $rows[] = [
+                $t->id,
+                number_format($t->amount, 2, '.', '') . $curr,
+                $t->reference_number ?: '—',
+                $t->transfer_date?->format('Y-m-d') ?? '—',
+                $t->notes ?: '—',
+                $t->created_at?->format('Y-m-d H:i') ?? '—',
+            ];
+        }
+
+        $totalRow = [
+            $isAr ? 'الإجمالي' : 'Total',
+            number_format($totalAmount, 2, '.', '') . $curr,
+            ($isAr ? 'عدد الحوالات: ' : 'Transfers count: ') . $transfersCount,
+            '',
+            '',
+            '',
+        ];
+
+        $filename = $isAr
+            ? ('سجل_التحويلات_البنكية_' . date('Y-m-d') . '.xlsx')
+            : ('bank-transfers-' . date('Y-m-d') . '.xlsx');
+        $sheetName = $isAr ? 'سجل التحويلات البنكية' : 'Bank transfers ledger';
+        $fallback = 'transfers-' . date('Y-m-d') . '.xlsx';
+        $generator = app(SimpleXlsxGenerator::class);
+
+        return $generator->download(
+            $filename,
+            $sheetName,
+            $columns,
+            $rows,
+            $totalRow,
+            $fallback
+        );
+    }
+
+    /**
+     * تصدير كشف حساب الطلبات والعمولات للمزود إلى ملف Excel (.xlsx) يدعم RTL والتنسيق الرسمي.
+     *
+     * @param ProviderProfile $profile
+     * @param array<string, mixed> $filters
+     * @return BinaryFileResponse
+     */
+    public function exportCommissions(ProviderProfile $profile, array $filters = []): BinaryFileResponse
+    {
+        $locale = app()->getLocale();
+        $query = $profile->providerCommissionEntries()->with([
             'status',
             'booking.service.translations',
             'emergencyRequest.emergencyType.translations',
-        ])->latest('calculated_at');
+        ]);
 
-        return [
-            'entries' => $entries->paginate(20)->withQueryString(),
-            'totals' => [
-                'gross' => (float) $profile->providerCommissionEntries()->sum('gross_amount'),
-                'commission' => (float) $profile->providerCommissionEntries()->sum('commission_amount'),
-                'settled' => (float) $profile->providerCommissionEntries()
-                    ->whereHas('status', fn (Builder $query) => $query->where('code', 'settled'))
-                    ->sum('commission_amount'),
-            ],
+        $entryQ = $filters['entry_q'] ?? ($filters['q'] ?? null);
+        if (!empty($entryQ)) {
+            $eq = trim((string) $entryQ);
+            $query->where(function (Builder $q) use ($eq) {
+                $q->where('booking_id', 'like', "%{$eq}%")
+                    ->orWhereHas('emergencyRequest', fn (Builder $er) => $er->where('reference', 'like', "%{$eq}%"))
+                    ->orWhereHas('booking.service.translations', fn (Builder $st) => $st->where('name', 'like', "%{$eq}%"));
+            });
+        }
+
+        if (!empty($filters['status'])) {
+            $query->whereHas('status', fn (Builder $q) => $q->where('code', $filters['status']));
+        }
+
+        $entryDateFrom = $filters['entry_date_from'] ?? ($filters['date_from'] ?? null);
+        if (!empty($entryDateFrom)) {
+            $query->whereDate('calculated_at', '>=', $entryDateFrom);
+        }
+
+        $entryDateTo = $filters['entry_date_to'] ?? ($filters['date_to'] ?? null);
+        if (!empty($entryDateTo)) {
+            $query->whereDate('calculated_at', '<=', $entryDateTo);
+        }
+
+        $entries = $query->latest('calculated_at')->latest('id')->get();
+        $totalGross = (float) $entries->sum('gross_amount');
+        $totalCommission = (float) $entries->sum('commission_amount');
+        $totalNet = $totalGross - $totalCommission;
+        $totalCount = $entries->count();
+
+        $isAr = app()->getLocale() === 'ar';
+
+        $columns = [
+            ['title' => '#', 'width' => 10, 'align' => 'center'],
+            ['title' => $isAr ? 'نوع الطلب' : 'Request type', 'width' => 20, 'align' => 'center'],
+            ['title' => $isAr ? 'رقم الطلب / المرجع' : 'Order reference', 'width' => 20, 'align' => 'center'],
+            ['title' => $isAr ? 'الخدمة / الطلب' : 'Service / Request', 'width' => 30, 'align' => $isAr ? 'right' : 'left'],
+            ['title' => $isAr ? 'قيمة الطلب (ر.س)' : 'Order amount (SAR)', 'width' => 22, 'align' => 'center', 'is_amount' => true],
+            ['title' => $isAr ? 'نسبة العمولة' : 'Commission %', 'width' => 16, 'align' => 'center'],
+            ['title' => $isAr ? 'عمولة المنصة (ر.س)' : 'Platform commission (SAR)', 'width' => 24, 'align' => 'center', 'is_amount' => true],
+            ['title' => $isAr ? 'صافي أرباحك (ر.س)' : 'Net provider amount (SAR)', 'width' => 24, 'align' => 'center', 'is_amount' => true],
+            ['title' => $isAr ? 'حالة العمولة' : 'Status', 'width' => 16, 'align' => 'center'],
+            ['title' => $isAr ? 'تاريخ الاحتساب' : 'Calculation date', 'width' => 20, 'align' => 'center'],
         ];
+
+        $curr = $isAr ? ' ر.س' : ' SAR';
+        $rows = [];
+        foreach ($entries as $e) {
+            $isBooking = !empty($e->booking_id);
+            if ($isAr) {
+                $typeText = $isBooking ? 'طلب خدمة عادي' : 'بلاغ طوارئ';
+            } else {
+                $typeText = $isBooking ? 'Regular Service Order' : 'Emergency Incident';
+            }
+            $refText = $isBooking ? ('#' . $e->booking_id) : ($e->emergencyRequest?->reference ?: '—');
+
+            $serviceName = $e->booking?->service?->translations?->firstWhere('locale', $locale)?->name
+                ?? ($e->booking?->service?->code ?? ($e->emergencyRequest?->emergencyType?->translations?->firstWhere('locale', $locale)?->name ?? ($e->emergencyRequest?->reference ?? '—')));
+
+            $rateText = $e->commission_percent_snapshot ? (rtrim(rtrim((string) $e->commission_percent_snapshot, '0'), '.') . '%') : '—';
+            $net = (float) $e->gross_amount - (float) $e->commission_amount;
+
+            if ($isAr) {
+                $statusText = match ($e->status?->code) {
+                    'settled' => 'مسددة',
+                    'reversed' => 'ملغاة / مسترجعة',
+                    default => 'معلقة',
+                };
+            } else {
+                $statusText = match ($e->status?->code) {
+                    'settled' => 'Settled',
+                    'reversed' => 'Reversed',
+                    default => 'Pending',
+                };
+            }
+
+            $rows[] = [
+                '#' . $e->id,
+                $typeText,
+                $refText,
+                $serviceName,
+                number_format((float) $e->gross_amount, 2, '.', '') . $curr,
+                $rateText,
+                number_format((float) $e->commission_amount, 2, '.', '') . $curr,
+                number_format($net, 2, '.', '') . $curr,
+                $statusText,
+                $e->calculated_at ? date('Y-m-d H:i', strtotime($e->calculated_at)) : '—',
+            ];
+        }
+
+        $totalRow = [
+            $isAr ? 'الإجمالي' : 'Total',
+            ($isAr ? 'عدد العمليات: ' : 'Orders count: ') . $totalCount,
+            '',
+            '',
+            number_format($totalGross, 2, '.', '') . $curr,
+            '',
+            number_format($totalCommission, 2, '.', '') . $curr,
+            number_format($totalNet, 2, '.', '') . $curr,
+            '',
+            '',
+        ];
+
+        $filename = $isAr
+            ? ('كشف_حساب_الطلبات_والعمولات_' . date('Y-m-d') . '.xlsx')
+            : ('commissions-statement-' . date('Y-m-d') . '.xlsx');
+        $sheetName = $isAr ? 'كشف حساب الطلبات والعمولات' : 'Commissions and orders statement';
+        $fallback = 'commissions-statement-' . date('Y-m-d') . '.xlsx';
+        $generator = app(SimpleXlsxGenerator::class);
+
+        return $generator->download(
+            $filename,
+            $sheetName,
+            $columns,
+            $rows,
+            $totalRow,
+            $fallback
+        );
     }
 
     public function ratings(ProviderProfile $profile): array
@@ -856,7 +1289,7 @@ class ProviderPortalService
     public function saveTechnician(ProviderProfile $profile, User $actor, array $input, ?int $technicianId = null): int
     {
         return DB::transaction(function () use ($profile, $actor, $input, $technicianId) {
-            $serviceIds = collect($input['service_ids'])->map(fn ($id) => (int) $id)->unique()->values();
+            $serviceIds = collect($input['service_ids'] ?? [])->map(fn ($id) => (int) $id)->unique()->values();
             $subServiceIds = collect($input['sub_service_ids'] ?? [])->map(fn ($id) => (int) $id)->unique()->values();
             $validServiceCount = $profile->services()->where('services.is_active', true)
                 ->whereIn('services.id', $serviceIds)->count();

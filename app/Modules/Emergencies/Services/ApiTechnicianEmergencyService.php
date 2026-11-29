@@ -11,6 +11,7 @@ use App\Modules\Emergencies\Events\EmergenciesChanged;
 use App\Modules\Emergencies\Models\EmergencyProviderAssignment;
 use App\Modules\Emergencies\Models\EmergencyRequest;
 use App\Modules\Emergencies\Models\EmergencyRequestStatus;
+use App\Modules\Emergencies\Models\EmergencyRequestStatusTranslation;
 use App\Modules\Emergencies\Models\EmergencyRequestUpdate;
 use App\Modules\Identity\Models\User;
 use App\Modules\Notifications\Models\NotificationType;
@@ -51,9 +52,15 @@ class ApiTechnicianEmergencyService
                 'id' => $status->id,
                 'code' => $status->code,
                 'name' => $status->translations->firstWhere('locale', $locale)?->name ?? $status->code,
-                'badge_label' => in_array($status->code, [EmergencyStatusCode::Assigned->value, EmergencyStatusCode::OnTheWay->value, EmergencyStatusCode::Received->value], true)
-                    ? ($locale === 'ar' ? 'قيد المتابعة' : 'In Progress')
-                    : ($locale === 'ar' ? 'تمت المعالجة' : 'Resolved'),
+                'badge_label' => match($status->code) {
+                    EmergencyStatusCode::DelegateAccepted->value,
+                    EmergencyStatusCode::Assigned->value,
+                    EmergencyStatusCode::OnTheWay->value,
+                    EmergencyStatusCode::Received->value => ($locale === 'ar' ? 'قيد المتابعة' : 'In Progress'),
+                    EmergencyStatusCode::DelegateRejected->value => ($locale === 'ar' ? 'تم الرفض' : 'Declined'),
+                    EmergencyStatusCode::Cancelled->value => ($locale === 'ar' ? 'ملغي' : 'Cancelled'),
+                    default => ($locale === 'ar' ? 'تمت المعالجة' : 'Resolved'),
+                },
             ])
             ->values();
 
@@ -106,6 +113,7 @@ class ApiTechnicianEmergencyService
             $query->whereHas('status', fn ($q) => $q->whereIn('code', [
                 EmergencyStatusCode::Received->value,
                 EmergencyStatusCode::Assigned->value,
+                EmergencyStatusCode::DelegateAccepted->value,
                 EmergencyStatusCode::OnTheWay->value,
             ]));
         } elseif (in_array($tab, ['completed', 'resolved'], true)) {
@@ -274,6 +282,231 @@ class ApiTechnicianEmergencyService
     }
 
     /**
+     * قبول الفني لبلاغ الطوارئ المسند إليه.
+     * @param int $requestId
+     * @param array $input
+     * @param ?User $actor
+     * @return array<string, mixed>
+     */
+    public function accept(int $requestId, array $input, ?User $actor): array
+    {
+        $this->ensureTechnician($actor);
+
+        $request = EmergencyRequest::query()
+            ->with(['resident', 'status'])
+            ->where(function ($q) use ($actor) {
+                $q->where('handled_by', $actor->id);
+                if ($actor->provider_profile_id) {
+                    $q->orWhere(function ($sub) use ($actor) {
+                        $sub->whereNull('handled_by')
+                            ->whereHas('assignment', fn ($a) => $a->where('provider_profile_id', $actor->provider_profile_id));
+                    });
+                }
+            })
+            ->whereKey($requestId)
+            ->first();
+
+        DomainViolation::unless($request, FailureReason::NotFound, __('Emergency request not found or not assigned to you.'));
+
+        $acceptedStatus = $this->getOrCreateEmergencyStatus(EmergencyStatusCode::DelegateAccepted->value);
+
+        return DB::transaction(function () use ($request, $requestId, $input, $actor, $acceptedStatus) {
+            $request->update([
+                'status_id' => $acceptedStatus->id,
+                'handled_by' => $actor->id,
+                'updated_at' => now(),
+            ]);
+
+            EmergencyRequestUpdate::query()->create([
+                'emergency_request_id' => $requestId,
+                'status_id' => $acceptedStatus->id,
+                ...AdminActor::attributes($actor, 'updated_by'),
+                'note' => $input['note'] ?? __('Emergency request accepted by technician/delegate.'),
+                'created_at' => now(),
+            ]);
+
+            DB::afterCommit(fn () => event(new EmergenciesChanged(Operation::ApiTechnicianEmergencyAccept, $actor?->id)));
+
+            $refreshed = $request->fresh([
+                'emergencyType.translations',
+                'status.translations',
+                'resident',
+                'home.city',
+                'residentHome',
+                'assignment.providerProfile',
+                'emergencyRequestUpdates.status.translations',
+            ]);
+
+            return [
+                'status' => true,
+                'message' => __('Emergency request accepted successfully.'),
+                'data' => [
+                    'emergency' => $this->formatEmergency($refreshed),
+                ],
+            ];
+        });
+    }
+
+    /**
+     * اعتذار / رفض الفني لبلاغ الطوارئ المسند إليه.
+     * @param int $requestId
+     * @param array $input
+     * @param ?User $actor
+     * @return array<string, mixed>
+     */
+    public function decline(int $requestId, array $input, ?User $actor): array
+    {
+        $this->ensureTechnician($actor);
+
+        $request = EmergencyRequest::query()
+            ->with(['resident', 'status'])
+            ->where(function ($q) use ($actor) {
+                $q->where('handled_by', $actor->id);
+                if ($actor->provider_profile_id) {
+                    $q->orWhere(function ($sub) use ($actor) {
+                        $sub->whereNull('handled_by')
+                            ->whereHas('assignment', fn ($a) => $a->where('provider_profile_id', $actor->provider_profile_id));
+                    });
+                }
+            })
+            ->whereKey($requestId)
+            ->first();
+
+        DomainViolation::unless($request, FailureReason::NotFound, __('Emergency request not found or not assigned to you.'));
+
+        $reason = $input['reason'] ?? $input['note'] ?? __('Emergency assignment declined by technician.');
+        $rejectedStatus = $this->getOrCreateEmergencyStatus(EmergencyStatusCode::DelegateRejected->value);
+
+        return DB::transaction(function () use ($request, $requestId, $actor, $reason, $rejectedStatus) {
+            $request->update([
+                'status_id' => $rejectedStatus->id,
+                'handled_by' => null,
+                'updated_at' => now(),
+            ]);
+
+            EmergencyRequestUpdate::query()->create([
+                'emergency_request_id' => $requestId,
+                'status_id' => $rejectedStatus->id,
+                ...AdminActor::attributes($actor, 'updated_by'),
+                'note' => __('Technician :name declined emergency request. Reason: :reason', [
+                    'name' => $actor->name,
+                    'reason' => $reason,
+                ]),
+                'created_at' => now(),
+            ]);
+
+            DB::afterCommit(fn () => event(new EmergenciesChanged(Operation::ApiTechnicianEmergencyDecline, $actor?->id)));
+
+            return [
+                'status' => true,
+                'message' => __('Emergency request declined and unassigned successfully.'),
+                'data' => [
+                    'emergency_id' => $requestId,
+                    'is_assigned' => false,
+                    'reason' => $reason,
+                ],
+            ];
+        });
+    }
+
+    /**
+     * بدء مباشرة بلاغ الطوارئ مع صورة قبل المعالجة (image_before).
+     * @param int $requestId
+     * @param array $input
+     * @param ?User $actor
+     * @return array<string, mixed>
+     */
+    public function start(int $requestId, array $input, ?User $actor): array
+    {
+        $this->ensureTechnician($actor);
+
+        $request = EmergencyRequest::query()
+            ->with(['resident', 'status'])
+            ->where(function ($q) use ($actor) {
+                $q->where('handled_by', $actor->id);
+                if ($actor->provider_profile_id) {
+                    $q->orWhere(function ($sub) use ($actor) {
+                        $sub->whereNull('handled_by')
+                            ->whereHas('assignment', fn ($a) => $a->where('provider_profile_id', $actor->provider_profile_id));
+                    });
+                }
+            })
+            ->whereKey($requestId)
+            ->first();
+
+        DomainViolation::unless($request, FailureReason::NotFound, __('Emergency request not found or not assigned to you.'));
+
+        $onTheWayStatus = EmergencyRequestStatus::query()->where('code', EmergencyStatusCode::OnTheWay->value)->firstOrFail();
+
+        return DB::transaction(function () use ($request, $requestId, $input, $actor, $onTheWayStatus) {
+            $imageFile = $input['image_before'] ?? null;
+            $imageUrl = null;
+            if ($imageFile instanceof \Illuminate\Http\UploadedFile) {
+                $path = $imageFile->store('emergencies', 'public');
+                $imageUrl = Storage::disk('public')->url($path);
+            }
+
+            $request->update([
+                'status_id' => $onTheWayStatus->id,
+                'handled_by' => $actor->id,
+                'dispatched_at' => $request->dispatched_at ?? now(),
+                'updated_at' => now(),
+            ]);
+
+            $note = $input['note'] ?? __('Technician started emergency response with before work image.');
+            if ($imageUrl) {
+                $note .= " | [Before Photo: {$imageUrl}]";
+            }
+
+            EmergencyRequestUpdate::query()->create([
+                'emergency_request_id' => $requestId,
+                'status_id' => $onTheWayStatus->id,
+                ...AdminActor::attributes($actor, 'updated_by'),
+                'note' => $note,
+                'created_at' => now(),
+            ]);
+
+            if ($request->resident_id) {
+                $typeId = NotificationType::query()->where('code', 'emergency_status_changed')->value('id')
+                    ?? NotificationType::query()->where('code', 'booking_status_changed')->value('id');
+
+                if ($typeId) {
+                    ResidentNotification::query()->create([
+                        'user_id' => $request->resident_id,
+                        'notification_type_id' => $typeId,
+                        'reference_type' => 'emergency',
+                        'reference_id' => $requestId,
+                        'title' => __('Technician on the way'),
+                        'body' => __('Technician is on the way for emergency request :ref.', ['ref' => $request->reference]),
+                        'read_at' => null,
+                    ]);
+                }
+            }
+
+            DB::afterCommit(fn () => event(new EmergenciesChanged(Operation::ApiTechnicianEmergencyStart, $actor?->id)));
+
+            $refreshed = $request->fresh([
+                'emergencyType.translations',
+                'status.translations',
+                'resident',
+                'home.city',
+                'residentHome',
+                'assignment.providerProfile',
+                'emergencyRequestUpdates.status.translations',
+            ]);
+
+            return [
+                'status' => true,
+                'message' => __('Emergency response started with before image.'),
+                'data' => [
+                    'emergency' => $this->formatEmergency($refreshed),
+                    'before_image_url' => $imageUrl,
+                ],
+            ];
+        });
+    }
+
+    /**
      * توليد وإرسال رمز تحقق OTP للعميل لإنهاء ومعالجة طلب الطوارئ.
      * @param int $requestId
      * @param ?User $actor
@@ -303,6 +536,7 @@ class ApiTechnicianEmergencyService
         $confirmableStatuses = [
             EmergencyStatusCode::Received->value,
             EmergencyStatusCode::Assigned->value,
+            EmergencyStatusCode::DelegateAccepted->value,
             EmergencyStatusCode::OnTheWay->value,
         ];
 
@@ -405,6 +639,7 @@ class ApiTechnicianEmergencyService
         $confirmableStatuses = [
             EmergencyStatusCode::Received->value,
             EmergencyStatusCode::Assigned->value,
+            EmergencyStatusCode::DelegateAccepted->value,
             EmergencyStatusCode::OnTheWay->value,
         ];
 
@@ -686,5 +921,48 @@ class ApiTechnicianEmergencyService
                 $actor?->id
             );
         }
+    }
+
+    /**
+     * إرجاع كائن حالة الطوارئ أو إنشاؤه مع الترجمات إن لم يكن موجوداً.
+     * @param string $code
+     * @return EmergencyRequestStatus
+     */
+    public function getOrCreateEmergencyStatus(string $code): EmergencyRequestStatus
+    {
+        $status = EmergencyRequestStatus::query()->where('code', $code)->first();
+        if ($status) {
+            return $status;
+        }
+
+        $names = [
+            EmergencyStatusCode::DelegateAccepted->value => [
+                'ar' => 'تم القبول من قبل المندوب',
+                'en' => 'Accepted by delegate',
+                'ur' => 'نمائندے کی طرف سے قبول',
+            ],
+            EmergencyStatusCode::DelegateRejected->value => [
+                'ar' => 'تم الرفض من قبل المندوب',
+                'en' => 'Rejected by delegate',
+                'ur' => 'نمائندے کی طرف سے مسترد',
+            ],
+        ];
+
+        $statusId = EmergencyRequestStatus::query()->create([
+            'code' => $code,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ])->getKey();
+
+        if (isset($names[$code])) {
+            foreach ($names[$code] as $locale => $name) {
+                EmergencyRequestStatusTranslation::query()->updateOrCreate(
+                    ['emergency_request_status_id' => $statusId, 'locale' => $locale],
+                    ['name' => $name, 'created_at' => now(), 'updated_at' => now()]
+                );
+            }
+        }
+
+        return EmergencyRequestStatus::query()->findOrFail($statusId);
     }
 }

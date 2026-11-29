@@ -2243,6 +2243,94 @@
                     "response": []
                 },
                 {
+                    "name": "POST /technician/orders/:bookingId/accept",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"note\": \"تم قبول الطلب وجاري التوجه للعميل\"\n}"
+                        },
+                        "url": "{{base_url}}/api/v1/technician/orders/{{booking_id}}/accept",
+                        "description": "قبول الفني للطلب المسند إليه وتغيير الحالة إلى delegate_accepted (تم القبول من قبل المندوب)."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "POST /technician/orders/:bookingId/decline",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"reason\": \"تعذر التنفيذ لعدم توفر قطع الغيار\"\n}"
+                        },
+                        "url": "{{base_url}}/api/v1/technician/orders/{{booking_id}}/decline",
+                        "description": "اعتذار الفني عن تنفيذ الطلب وتحديث الحالة إلى delegate_rejected (تم الرفض من قبل المندوب) وإعادته للإسناد."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "POST /technician/orders/:bookingId/start",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "image_before",
+                                    "type": "file",
+                                    "description": "صورة العطل قبل بدء العمل (مطلوب)"
+                                },
+                                {
+                                    "key": "note",
+                                    "value": "تم البدء في العمل",
+                                    "type": "text"
+                                }
+                            ]
+                        },
+                        "url": "{{base_url}}/api/v1/technician/orders/{{booking_id}}/start",
+                        "description": "بدء تنفيذ الطلب مع إلزامية رفع صورة قبل بدء العمل."
+                    },
+                    "response": []
+                },
+                {
                     "name": "POST /technician/orders/:bookingId/send-otp",
                     "event": [
                         {
@@ -2301,6 +2389,45 @@
                         },
                         "url": "{{base_url}}/api/v1/technician/orders/{{booking_id}}/status",
                         "description": "تحديث حالة الطلب إلى in_progress (الفني في الطريق)."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "POST /technician/orders/:bookingId/finish",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "otp",
+                                    "value": "{{otp}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "image_after",
+                                    "type": "file",
+                                    "src": []
+                                },
+                                {
+                                    "key": "note",
+                                    "value": "تم إتمام الصيانة وتأكيد الرمز مع العميل",
+                                    "type": "text"
+                                }
+                            ]
+                        },
+                        "url": "{{base_url}}/api/v1/technician/orders/{{booking_id}}/finish",
+                        "description": "إنهاء وتأكيد إتمام الطلب برفع صورة بعد العمل وإدخال رمز الـ OTP من العميل عبر مسار /finish."
                     },
                     "response": []
                 },
@@ -2422,6 +2549,94 @@
                     "response": []
                 },
                 {
+                    "name": "POST /technician/emergencies/:requestId/accept",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"note\": \"تم قبول بلاغ الطوارئ وجاري المباشرة\"\n}"
+                        },
+                        "url": "{{base_url}}/api/v1/technician/emergencies/{{emergency_request_id}}/accept",
+                        "description": "قبول الفني لبلاغ الطوارئ وتحديث حالته إلى delegate_accepted (تم القبول من قبل المندوب)."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "POST /technician/emergencies/:requestId/decline",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"reason\": \"تعذر المباشرة لعدم توفر الأدوات المناسبة\"\n}"
+                        },
+                        "url": "{{base_url}}/api/v1/technician/emergencies/{{emergency_request_id}}/decline",
+                        "description": "اعتذار الفني عن مباشرة بلاغ الطوارئ وتحديث حالته إلى delegate_rejected (تم الرفض من قبل المندوب) وإعادته للإسناد."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "POST /technician/emergencies/:requestId/start",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "image_before",
+                                    "type": "file",
+                                    "description": "صورة الحالة قبل المعالجة (مطلوب)"
+                                },
+                                {
+                                    "key": "note",
+                                    "value": "تم الوصول للموقع والبدء في المعالجة",
+                                    "type": "text"
+                                }
+                            ]
+                        },
+                        "url": "{{base_url}}/api/v1/technician/emergencies/{{emergency_request_id}}/start",
+                        "description": "بدء مباشرة بلاغ الطوارئ مع رفع صورة الحالة قبل التدخل."
+                    },
+                    "response": []
+                },
+                {
                     "name": "PUT /technician/emergencies/:requestId/status",
                     "request": {
                         "method": "PUT",
@@ -2464,6 +2679,46 @@
                         ],
                         "url": "{{base_url}}/api/v1/technician/emergencies/{{emergency_request_id}}/send-otp",
                         "description": "إرسال رمز تحقق OTP للعميل / الساكن لتأكيد إنهاء ومعالجة بلاغ الطوارئ."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "POST /technician/emergencies/:requestId/finish",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "otp",
+                                    "value": "{{otp}}",
+                                    "type": "text",
+                                    "description": "رمز التحقق المكون من 6 أرقام"
+                                },
+                                {
+                                    "key": "image_after",
+                                    "type": "file",
+                                    "description": "صورة بعد المعالجة والإنجاز"
+                                },
+                                {
+                                    "key": "note",
+                                    "value": "تمت معالجة عطل الطوارئ وتأكيد العميل بالرمز.",
+                                    "type": "text"
+                                }
+                            ]
+                        },
+                        "url": "{{base_url}}/api/v1/technician/emergencies/{{emergency_request_id}}/finish",
+                        "description": "إنهاء وتأكيد معالجة طلب الطوارئ برمز OTP للعميل وصورة بعد العمل عبر مسار /finish."
                     },
                     "response": []
                 },

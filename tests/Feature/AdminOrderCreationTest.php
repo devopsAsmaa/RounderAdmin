@@ -153,4 +153,65 @@ class AdminOrderCreationTest extends TestCase
         $this->assertSame($initialBookingCount, DB::table('bookings')->count());
         $this->assertSame($initialEmergencyCount, DB::table('emergency_requests')->count());
     }
+
+    public function test_admin_can_view_service_orders_index_with_kpi_cards_and_filters(): void
+    {
+        $this->actingAs($this->admin);
+
+        $response = $this->get(route('admin.service-orders.index'));
+
+        $response->assertOk()
+            ->assertSee('طلبات الخدمات')
+            ->assertSee('تصدير إكسل')
+            ->assertSee('إجمالي الطلبات')
+            ->assertSee('الطلبات المكتملة')
+            ->assertSee('طلبات جارية / معلقة')
+            ->assertSee('إجمالي المبالغ')
+            ->assertSee('بحث سريع')
+            ->assertSee('الحالة')
+            ->assertSee('مزود الخدمة')
+            ->assertSee('العميل')
+            ->assertSee('تصفية');
+    }
+
+    public function test_admin_can_export_service_orders_to_excel_with_totals_and_rtl(): void
+    {
+        $this->actingAs($this->admin);
+
+        $status = \App\Modules\Bookings\Models\BookingStatus::first();
+
+        \App\Modules\Bookings\Models\Booking::create([
+            'resident_id' => $this->resident->id,
+            'home_id' => DB::table('homes')->value('id'),
+            'service_id' => $this->service,
+            'booking_status_id' => $status->id,
+            'total_amount' => 775.50,
+            'scheduled_at' => now(),
+            'notes' => 'EXCEL_EXPORT_TEST_REF_888',
+        ]);
+
+        $response = $this->get(route('admin.service-orders.export', [
+            'q' => 'EXCEL_EXPORT_TEST_REF_888',
+        ]));
+
+        $response->assertOk();
+        $response->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        $filePath = $response->getFile()->getPathname();
+        $this->assertFileExists($filePath);
+
+        $zip = new \ZipArchive();
+        $this->assertTrue($zip->open($filePath));
+
+        $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $this->assertNotEmpty($sheetXml);
+
+        $this->assertStringContainsString('rightToLeft="1"', $sheetXml);
+        $this->assertStringContainsString('EXCEL_EXPORT_TEST_REF_888', $sheetXml);
+        $this->assertStringContainsString('775.50', $sheetXml);
+        $this->assertStringContainsString('الإجمالي', $sheetXml);
+        $this->assertStringContainsString('عدد الطلبات', $sheetXml);
+
+        $zip->close();
+    }
 }

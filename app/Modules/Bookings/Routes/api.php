@@ -20,7 +20,12 @@ Route::prefix('v1/technician')->middleware(['auth:sanctum', 'technician'])->grou
     Route::get('/order-statuses', [\App\Modules\Bookings\Controllers\Api\TechnicianBookingController::class, 'statuses']);
     Route::get('/orders', [\App\Modules\Bookings\Controllers\Api\TechnicianBookingController::class, 'index']);
     Route::get('/orders/{bookingId}', [\App\Modules\Bookings\Controllers\Api\TechnicianBookingController::class, 'show'])->whereNumber('bookingId');
+    Route::post('/orders/{bookingId}/accept', [\App\Modules\Bookings\Controllers\Api\TechnicianBookingController::class, 'acceptOrder'])->whereNumber('bookingId');
+    Route::post('/orders/{bookingId}/decline', [\App\Modules\Bookings\Controllers\Api\TechnicianBookingController::class, 'declineOrder'])->whereNumber('bookingId');
+    Route::post('/orders/{bookingId}/reject', [\App\Modules\Bookings\Controllers\Api\TechnicianBookingController::class, 'declineOrder'])->whereNumber('bookingId');
+    Route::post('/orders/{bookingId}/start', [\App\Modules\Bookings\Controllers\Api\TechnicianBookingController::class, 'startOrder'])->whereNumber('bookingId');
     Route::post('/orders/{bookingId}/send-otp', [\App\Modules\Bookings\Controllers\Api\TechnicianBookingController::class, 'sendOtp'])->whereNumber('bookingId')->middleware('throttle:10,1');
+    Route::post('/orders/{bookingId}/finish', [\App\Modules\Bookings\Controllers\Api\TechnicianBookingController::class, 'confirmOrder'])->whereNumber('bookingId');
     Route::post('/orders/{bookingId}/confirm', [\App\Modules\Bookings\Controllers\Api\TechnicianBookingController::class, 'confirmOrder'])->whereNumber('bookingId');
     Route::post('/orders/{bookingId}/complete', [\App\Modules\Bookings\Controllers\Api\TechnicianBookingController::class, 'confirmOrder'])->whereNumber('bookingId');
     Route::put('/orders/{bookingId}/status', [\App\Modules\Bookings\Controllers\Api\TechnicianBookingController::class, 'updateStatus'])->whereNumber('bookingId');

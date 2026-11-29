@@ -490,6 +490,142 @@
                         "description": "استعراض تفاصيل طلب محدد برقم الحجز booking_id متضمناً بيانات العميل (الاسم والجوال)، العنوان، الموعد، وسجل الحركات."
                     },
                     "response": []
+                },
+                {
+                    "name": "POST Accept Order",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Order accepted successfully\", function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "    var jsonData = pm.response.json();",
+                                    "    pm.expect(jsonData.status).to.eql(true);",
+                                    "    pm.expect([\"delegate_accepted\", \"confirmed\"]).to.include(jsonData.data.order.status.code);",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"note\": \"تم قبول طلب الصيانة من قبل الفني وتأكيد الموعد\"\n}"
+                        },
+                        "url": "{{base_url}}/api/v1/technician/orders/{{booking_id}}/accept",
+                        "description": "قبول الفني للطلب المسند إليه وتحديث حالة الطلب إلى delegate_accepted (تم القبول من قبل المندوب)."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "POST Decline Order",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Order declined successfully\", function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "    var jsonData = pm.response.json();",
+                                    "    pm.expect(jsonData.status).to.eql(true);",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"reason\": \"تعذر الحضور بسبب عدم توفر قطع الغيار أو انشغال الفني في مهمة أخرى\"\n}"
+                        },
+                        "url": "{{base_url}}/api/v1/technician/orders/{{booking_id}}/decline",
+                        "description": "اعتذار / رفض الفني للطلب المسند إليه مع ذكر السبب، وتحديث حالة الطلب إلى delegate_rejected (تم الرفض من قبل المندوب) ويلغي ربطه بالفني لإعادة إسناده."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "POST Start Order with Before Photo (صورة قبل)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Order started successfully\", function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "    var jsonData = pm.response.json();",
+                                    "    pm.expect(jsonData.status).to.eql(true);",
+                                    "    pm.expect(jsonData.data.order.status.code).to.eql(\"in_progress\");",
+                                    "    pm.expect(jsonData.data.before_image).to.not.be.null;",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "image_before",
+                                    "type": "file",
+                                    "description": "صورة العطل قبل بدء العمل (مطلوب - jpeg, png, jpg, webp)"
+                                },
+                                {
+                                    "key": "note",
+                                    "value": "تم الوصول للموقع ومعاينة العطل وبدء أعمال الصيانة",
+                                    "type": "text"
+                                }
+                            ]
+                        },
+                        "url": "{{base_url}}/api/v1/technician/orders/{{booking_id}}/start",
+                        "description": "بدء تنفيذ الطلب مع إلزامية رفع صورة قبل بدء العمل (image_before). يتم تحديث الحالة إلى in_progress وإشعار العميل وحفظ الصورة في الوسائط بنوع before."
+                    },
+                    "response": []
                 }
             ]
         },
@@ -574,6 +710,65 @@
                         ],
                         "url": "{{base_url}}/api/v1/technician/orders/{{booking_id}}/send-otp",
                         "description": "توليد وإرسال رمز تحقق OTP مكون من 6 أرقام إلى جوال العميل الساكن وإشعاره داخل التطبيق لتأكيد إتمام الخدمة. في بيئة التطوير والاختبار، يُعاد الرمز في الاستجابة ويُحفظ تلقائياً في متغير otp."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "POST Finish Order with After Photo & OTP (إنهاء الطلب بالصورة بعد)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Order finished and completed\", function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "    var jsonData = pm.response.json();",
+                                    "    pm.expect(jsonData.status).to.eql(true);",
+                                    "    pm.expect(jsonData.data.order.status.code).to.eql(\"completed\");",
+                                    "    pm.expect(jsonData.data.after_image).to.not.be.null;",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "otp",
+                                    "value": "{{otp}}",
+                                    "description": "رمز التحقق المستلم من العميل (مطلوب)",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "image_after",
+                                    "description": "صورة العمل المنفذ بعد الانتهاء (مطلوب - ملف صورة jpeg, png, jpg, webp)",
+                                    "type": "file",
+                                    "src": []
+                                },
+                                {
+                                    "key": "note",
+                                    "value": "تم إنجاز الصيانة بنجاح واختبار الخدمة بحضور العميل",
+                                    "description": "ملاحظات الفني (اختياري)",
+                                    "type": "text"
+                                }
+                            ]
+                        },
+                        "url": "{{base_url}}/api/v1/technician/orders/{{booking_id}}/finish",
+                        "description": "إنهاء وتأكيد إتمام الطلب بنجاح عبر مسار /finish. يتطلب OTP العميل وصورة بعد الإنجاز (image_after)."
                     },
                     "response": []
                 },
@@ -824,6 +1019,142 @@
                     "response": []
                 },
                 {
+                    "name": "POST Accept Emergency Request",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Emergency request accepted\", function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "    var jsonData = pm.response.json();",
+                                    "    pm.expect(jsonData.status).to.eql(true);",
+                                    "    pm.expect([\"delegate_accepted\", \"assigned\"]).to.include(jsonData.data.emergency.status.code);",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"note\": \"تم قبول بلاغ الطوارئ وجاري تجهيز المعدات لمباشرة الموقع\"\n}"
+                        },
+                        "url": "{{base_url}}/api/v1/technician/emergencies/{{emergency_request_id}}/accept",
+                        "description": "قبول الفني لبلاغ الطوارئ وتثبيت التعيين."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "POST Decline Emergency Request",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Emergency request declined\", function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "    var jsonData = pm.response.json();",
+                                    "    pm.expect(jsonData.status).to.eql(true);",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"reason\": \"تعذر المباشرة لعدم توفر الأدوات المخصصة أو بعد المسافة\"\n}"
+                        },
+                        "url": "{{base_url}}/api/v1/technician/emergencies/{{emergency_request_id}}/decline",
+                        "description": "اعتذار الفني عن مباشرة بلاغ الطوارئ، وتحديث حالته إلى delegate_rejected (تم الرفض من قبل المندوب) وإعادته لغرفة التحكم لإعادة إسناده."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "POST Start Emergency Request with Before Photo (صورة قبل)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Emergency started with before photo\", function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "    var jsonData = pm.response.json();",
+                                    "    pm.expect(jsonData.status).to.eql(true);",
+                                    "    pm.expect(jsonData.data.emergency.status.code).to.eql(\"on_the_way\");",
+                                    "    pm.expect(jsonData.data.before_image).to.not.be.null;",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "image_before",
+                                    "type": "file",
+                                    "description": "صورة الحالة عند الوصول قبل المعالجة (مطلوب)"
+                                },
+                                {
+                                    "key": "note",
+                                    "value": "تم الوصول إلى موقع البلاغ وتصوير الحالة والبدء فوراً في إجراءات الطوارئ",
+                                    "type": "text"
+                                }
+                            ]
+                        },
+                        "url": "{{base_url}}/api/v1/technician/emergencies/{{emergency_request_id}}/start",
+                        "description": "بدء مباشرة بلاغ الطوارئ مع رفع صورة الحالة قبل التدخل (image_before)."
+                    },
+                    "response": []
+                },
+                {
                     "name": "PUT Update Emergency Status (On The Way - قيد المتابعة)",
                     "event": [
                         {
@@ -900,6 +1231,63 @@
                         ],
                         "url": "{{base_url}}/api/v1/technician/emergencies/{{emergency_request_id}}/send-otp",
                         "description": "إرسال رمز تحقق OTP للعميل / الساكن على هاتفه المحمول لتأكيد إتمام ومعالجة بلاغ الطوارئ."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "POST Finish Emergency Request with OTP & Photo (إنهاء ومعالجة البلاغ بالرمز والصورة)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Emergency request finished & resolved with OTP\", function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "    var jsonData = pm.response.json();",
+                                    "    pm.expect(jsonData.status).to.eql(true);",
+                                    "    pm.expect(jsonData.data.emergency.status.code).to.eql(\"resolved\");",
+                                    "    pm.expect(jsonData.data.emergency.status.badge_label).to.eql(\"تمت المعالجة\");",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "otp",
+                                    "value": "{{emergency_otp}}",
+                                    "type": "text",
+                                    "description": "رمز التحقق المكون من 6 أرقام المستلم من العميل"
+                                },
+                                {
+                                    "key": "image_after",
+                                    "type": "file",
+                                    "description": "صورة بعد المعالجة والإنجاز"
+                                },
+                                {
+                                    "key": "note",
+                                    "value": "تم إنهاء ومعالجة عطل الطوارئ بالكامل والتأكد من سلامة الموقع مع الساكن.",
+                                    "type": "text"
+                                }
+                            ]
+                        },
+                        "url": "{{base_url}}/api/v1/technician/emergencies/{{emergency_request_id}}/finish",
+                        "description": "إنهاء وتأكيد إتمام بلاغ الطوارئ برمز OTP المستلم من الساكن ورفع صورة بعد الإنجاز عبر مسار /finish."
                     },
                     "response": []
                 },

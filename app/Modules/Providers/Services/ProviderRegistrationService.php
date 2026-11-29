@@ -66,7 +66,7 @@ class ProviderRegistrationService
                 throw new \RuntimeException('Provider draft contract status is not configured.');
             }
 
-            ProviderContract::query()->create([
+            $contract = ProviderContract::query()->create([
                 'provider_profile_id' => $profile->id,
                 'status_id' => $draftStatusId,
                 'reference' => 'PC-' . Str::upper(Str::random(12)),
@@ -74,6 +74,8 @@ class ProviderRegistrationService
                 'emergency_commission_percent' => 15,
                 'starts_on' => today(),
             ]);
+
+            app(\App\Modules\Providers\Services\ProviderPortalService::class)->ensureContractTerms($contract, $profile);
 
             return $profile;
         });

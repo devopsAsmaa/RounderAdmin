@@ -433,7 +433,7 @@ a.kpi-card:hover .kpi-icon{background:var(--orange);color:#fff;transform:scale(1
     $isOrdersActive = request()->routeIs('admin.service-orders.*') || request()->routeIs('admin.emergencies.*') || request()->routeIs('admin.bookings.*') || request()->routeIs('admin.order-statuses.*');
     $isPackagesActive = request()->routeIs('admin.packages.*') || request()->routeIs('admin.package-features.*') || request()->routeIs('admin.subscriptions.*');
     $isPropertiesActive = request()->routeIs('admin.realestate.*') || request()->routeIs('admin.regions.*') || request()->routeIs('admin.cities.*');
-    $isFinanceActive = request()->routeIs('admin.providers.finance.*') || request()->routeIs('admin.providers.commissions.*');
+    $isFinanceActive = request()->routeIs('admin.providers.finance.*') || request()->routeIs('admin.providers.transfers.*') || request()->routeIs('admin.finance.*') || request()->routeIs('admin.providers.commissions.*');
     $isUsersActive = (request()->routeIs('admin.providers.*') && !$isFinanceActive) || request()->routeIs('admin.residents.*') || request()->routeIs('admin.support-tickets.*');
     $isSettingsActive = request()->routeIs('admin.permissions.*') || request()->routeIs('admin.users.*') || request()->routeIs('admin.pages.*') || request()->routeIs('admin.faqs.*') || request()->routeIs('admin.content.*') || request()->routeIs('admin.company-settings.*') || request()->routeIs('admin.emergency-settings.*');
 @endphp
@@ -672,8 +672,9 @@ a.kpi-card:hover .kpi-icon{background:var(--orange);color:#fff;transform:scale(1
     </button>
     <div id="menu-finance" class="collapse {{ $isFinanceActive ? 'show' : '' }}" data-bs-parent="#sidebarMenuAccordion">
         <div class="sidebar-sublinks">
-            <a class="{{ request()->routeIs('admin.providers.finance.*') ? 'active' : '' }}" href="{{ route('admin.providers.finance.index') }}"><i class="fa-solid fa-scale-balanced me-2" aria-hidden="true"></i>{{ __('Provider accounts & balances') }}</a>
-            <a class="{{ request()->routeIs('admin.providers.commissions.*') ? 'active' : '' }}" href="{{ route('admin.providers.commissions.index') }}"><i class="fa-solid fa-list-check me-2" aria-hidden="true"></i>{{ __('Detailed commissions ledger') }}</a>
+            <a class="{{ request()->routeIs('admin.providers.finance.*') ? 'active' : '' }}" href="{{ route('admin.providers.finance.index') }}"><i class="fa-solid fa-wallet me-2" aria-hidden="true"></i>{{ __('Provider wallets') }}</a>
+            <a class="{{ request()->routeIs('admin.providers.transfers.*') ? 'active' : '' }}" href="{{ route('admin.providers.transfers.index') }}"><i class="fa-solid fa-money-bill-transfer me-2" aria-hidden="true"></i>{{ __('Transfers ledger') }}</a>
+            <a class="{{ request()->routeIs('admin.providers.commissions.*') ? 'active' : '' }}" href="{{ route('admin.providers.commissions.index') }}"><i class="fa-solid fa-table-list me-2" aria-hidden="true"></i>{{ __('Commissions log') }}</a>
         </div>
     </div>
 </div>

@@ -46,7 +46,9 @@
                         @php
                             $statusStyle = match($item->status_code) {
                                 'resolved' => ['bg' => 'bg-success-subtle text-success border border-success-subtle', 'icon' => 'fa-circle-check'],
-                                'in_progress', 'dispatched' => ['bg' => 'bg-info-subtle text-info-emphasis border border-info-subtle', 'icon' => 'fa-truck-fast'],
+                                'in_progress', 'dispatched', 'on_the_way' => ['bg' => 'bg-info-subtle text-info-emphasis border border-info-subtle', 'icon' => 'fa-truck-fast'],
+                                'delegate_accepted', 'assigned' => ['bg' => 'bg-primary-subtle text-primary border border-primary-subtle', 'icon' => 'fa-user-check'],
+                                'delegate_rejected' => ['bg' => 'bg-warning-subtle text-warning-emphasis border border-warning-subtle', 'icon' => 'fa-user-xmark'],
                                 'cancelled' => ['bg' => 'bg-secondary-subtle text-secondary border border-secondary-subtle', 'icon' => 'fa-ban'],
                                 default => ['bg' => 'bg-danger-subtle text-danger border border-danger-subtle', 'icon' => 'fa-clock'],
                             };

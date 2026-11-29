@@ -1,10 +1,69 @@
 @extends('layouts.admin')
 @section('title', __('Service orders').' · Rounder')
+
+@push('styles')
+<link rel="stylesheet" href="{{ asset('assets/vendor/select2/select2.min.css') }}?v=4.1.0">
+<link rel="stylesheet" href="{{ asset('assets/vendor/select2/select2-bootstrap-5-theme.rtl.min.css') }}?v=1.3.0">
+<style>
+.order-kpi-card {
+    background: #ffffff;
+    border: 1px solid #e2ece8;
+    border-radius: 14px;
+    padding: 1.15rem 1.25rem;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.order-kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.06);
+}
+.order-filter-panel {
+    background: #ffffff;
+    border: 1.5px solid #dce8e4;
+    border-radius: 14px;
+    padding: 1.25rem;
+}
+.btn-orange {
+    background-color: var(--orange, #fb822f) !important;
+    border-color: var(--orange, #fb822f) !important;
+    color: #ffffff !important;
+}
+.btn-orange:hover, .btn-orange:focus {
+    background-color: #e46e1b !important;
+    border-color: #e46e1b !important;
+    color: #ffffff !important;
+}
+.select2-container--bootstrap-5 .select2-selection {
+    border-radius: 9px !important;
+    min-height: 38px;
+    padding: 4px 10px;
+    border-color: #dee2e6;
+    font-size: 0.86rem;
+}
+.select2-container--bootstrap-5.select2-container--focus .select2-selection,
+.select2-container--bootstrap-5.select2-container--open .select2-selection {
+    border-color: var(--orange, #fb822f) !important;
+    box-shadow: 0 0 0 0.2rem rgba(251, 130, 47, 0.2) !important;
+}
+.select2-container--bootstrap-5 .select2-dropdown {
+    border-radius: 9px !important;
+    border-color: #dee2e6;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.08);
+    font-size: 0.86rem;
+}
+.select2-container--bootstrap-5 .select2-results__option--highlighted[aria-selected] {
+    background-color: var(--orange, #fb822f) !important;
+    color: #fff !important;
+}
+</style>
+@endpush
+
 @section('body')
 <div class="container-fluid">
     <div class="row g-3 p-3 p-lg-4">
         <main class="col-12 content">
-            <!-- Header Section -->
+            <!-- ========================================== -->
+            <!-- 1. HEADER SECTION                         -->
+            <!-- ========================================== -->
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
                 <div>
                     <div class="small text-secondary fw-medium">{{ __('Provider assignment and commissions') }}</div>
@@ -21,8 +80,20 @@
                         </button>
                     </div>
 
+                    <!-- Export Excel Button -->
+                    <a href="{{ route('admin.service-orders.export', request()->query()) }}"
+                       class="btn btn-outline-success d-inline-flex align-items-center gap-1.5 shadow-sm"
+                       style="border-radius: 10px; padding: 0.45rem 1rem; font-weight: 600; font-size: 0.85rem;"
+                       title="{{ __('Export to Excel') }}">
+                        <i class="fa-solid fa-file-excel"></i>
+                        <span>{{ __('Export Excel') }}</span>
+                    </a>
+
+                    <!-- Create Service Order Button -->
                     @adminCan('admin.service-orders.create')
-                    <a class="btn btn-primary d-inline-flex align-items-center gap-1 shadow-sm" href="{{ route('admin.service-orders.create') }}" style="border-radius: 10px; padding: 0.45rem 1rem; font-weight: 600;">
+                    <a class="btn btn-orange d-inline-flex align-items-center gap-1.5 shadow-sm text-white"
+                       href="{{ route('admin.service-orders.create') }}"
+                       style="border-radius: 10px; padding: 0.45rem 1rem; font-weight: 600; font-size: 0.85rem;">
                         <i class="fa-solid fa-plus"></i>
                         <span>{{ __('Create service order') }}</span>
                     </a>
@@ -32,6 +103,168 @@
 
             @include('admin.partials.feedback')
 
+            <!-- ========================================== -->
+            <!-- 2. SUMMARY KPI STATS CARDS                -->
+            <!-- ========================================== -->
+            <div class="row g-3 mb-4">
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="order-kpi-card shadow-sm d-flex align-items-center justify-content-between">
+                        <div>
+                            <div class="text-secondary small fw-medium mb-1">{{ __('Total orders') }}</div>
+                            <div class="h3 fw-bold mb-0 text-dark">{{ number_format($kpiStats['total_orders'] ?? $orders->total()) }}</div>
+                            <div class="text-muted small mt-1" style="font-size: 0.74rem;">{{ __('Filtered ledger records') }}</div>
+                        </div>
+                        <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 46px; height: 46px; background: rgba(2, 51, 62, 0.08); color: var(--petrol); font-size: 1.25rem;">
+                            <i class="fa-solid fa-clipboard-list"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="order-kpi-card shadow-sm d-flex align-items-center justify-content-between">
+                        <div>
+                            <div class="text-secondary small fw-medium mb-1">{{ __('Completed orders') }}</div>
+                            <div class="h3 fw-bold mb-0 text-success">{{ number_format($kpiStats['completed_orders'] ?? 0) }}</div>
+                            <div class="text-muted small mt-1" style="font-size: 0.74rem;">{{ __('Successfully finished') }}</div>
+                        </div>
+                        <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 46px; height: 46px; background: #eef8f4; color: #0e6c51; font-size: 1.25rem;">
+                            <i class="fa-solid fa-circle-check"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="order-kpi-card shadow-sm d-flex align-items-center justify-content-between">
+                        <div>
+                            <div class="text-secondary small fw-medium mb-1">{{ __('Pending & in-progress') }}</div>
+                            <div class="h3 fw-bold mb-0 text-warning" style="color: #ea580c !important;">{{ number_format($kpiStats['pending_orders'] ?? 0) }}</div>
+                            <div class="text-muted small mt-1" style="font-size: 0.74rem;">{{ __('Active in pipeline') }}</div>
+                        </div>
+                        <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 46px; height: 46px; background: #fff7ed; color: #ea580c; font-size: 1.25rem;">
+                            <i class="fa-solid fa-clock-rotate-left"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="order-kpi-card shadow-sm d-flex align-items-center justify-content-between">
+                        <div>
+                            <div class="text-secondary small fw-medium mb-1">{{ __('Total amounts') }}</div>
+                            <div class="h3 fw-bold mb-0" style="color: var(--petrol);">
+                                {{ number_format($kpiStats['total_amount'] ?? 0, 2) }}
+                                <span class="small fw-normal text-secondary" style="font-size: 0.8rem;">{{ __('SAR') }}</span>
+                            </div>
+                            <div class="text-muted small mt-1" style="font-size: 0.74rem;">{{ __('Gross value of filtered orders') }}</div>
+                        </div>
+                        <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 46px; height: 46px; background: #f0fdfa; color: #0d9488; font-size: 1.25rem;">
+                            <i class="fa-solid fa-coins"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========================================== -->
+            <!-- 3. ADVANCED FILTER BAR                     -->
+            <!-- ========================================== -->
+            <div class="order-filter-panel shadow-sm mb-4">
+                <form method="get" action="{{ route('admin.service-orders.index') }}" id="serviceOrdersFilterForm">
+                    <div class="row g-2.5 align-items-end">
+                        <!-- 1. Quick Search input -->
+                        <div class="col-12 col-md-4 col-xl-3">
+                            <label class="form-label small text-secondary fw-semibold mb-1">
+                                <i class="fa-solid fa-magnifying-glass me-1 text-rounder-orange"></i>{{ __('Quick search') }}
+                            </label>
+                            <input type="text" name="q" value="{{ $input['q'] ?? '' }}" class="form-control form-control-sm"
+                                   placeholder="{{ __('Order #, customer, phone, home...') }}" style="border-radius: 8px; min-height: 38px;">
+                        </div>
+
+                        <!-- 2. Status Select -->
+                        <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+                            <label class="form-label small text-secondary fw-semibold mb-1">
+                                <i class="fa-solid fa-traffic-light me-1 text-rounder-orange"></i>{{ __('Status') }}
+                            </label>
+                            <select name="booking_status_id" class="form-select form-select-sm select2-filter" style="border-radius: 8px; min-height: 38px;">
+                                <option value="">{{ __('All statuses') }}</option>
+                                @foreach($statuses as $st)
+                                    <option value="{{ $st->id }}" {{ (string)($input['booking_status_id'] ?? ($input['status_id'] ?? '')) === (string)$st->id ? 'selected' : '' }}>
+                                        {{ $st->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <!-- 3. Provider Select -->
+                        <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+                            <label class="form-label small text-secondary fw-semibold mb-1">
+                                <i class="fa-solid fa-truck-fast me-1 text-rounder-orange"></i>{{ __('Provider') }}
+                            </label>
+                            <select name="provider_id" class="form-select form-select-sm select2-filter" style="border-radius: 8px; min-height: 38px;">
+                                <option value="">{{ __('All providers') }}</option>
+                                <option value="unassigned" {{ ($input['provider_id'] ?? '') === 'unassigned' ? 'selected' : '' }}>
+                                    -- {{ __('Not assigned yet') }} --
+                                </option>
+                                @foreach($providers as $pr)
+                                    <option value="{{ $pr->id }}" {{ (string)($input['provider_id'] ?? '') === (string)$pr->id ? 'selected' : '' }}>
+                                        {{ $pr->company_name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <!-- 4. Customer Select -->
+                        <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+                            <label class="form-label small text-secondary fw-semibold mb-1">
+                                <i class="fa-solid fa-user me-1 text-rounder-orange"></i>{{ __('Customer') }}
+                            </label>
+                            <select name="resident_id" class="form-select form-select-sm select2-filter" style="border-radius: 8px; min-height: 38px;">
+                                <option value="">{{ __('All customers') }}</option>
+                                @foreach($residents as $res)
+                                    <option value="{{ $res->id }}" {{ (string)($input['resident_id'] ?? '') === (string)$res->id ? 'selected' : '' }}>
+                                        {{ $res->name }} @if($res->phone) ({{ $res->phone }}) @endif
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <!-- 5. Date From -->
+                        <div class="col-6 col-sm-3 col-md-2 col-xl-1.5" style="min-width: 130px;">
+                            <label class="form-label small text-secondary fw-semibold mb-1">
+                                <i class="fa-regular fa-calendar me-1 text-rounder-orange"></i>{{ __('From date') }}
+                            </label>
+                            <input type="date" name="date_from" value="{{ $input['date_from'] ?? '' }}"
+                                   class="form-control form-control-sm" style="border-radius: 8px; min-height: 38px;">
+                        </div>
+
+                        <!-- 6. Date To -->
+                        <div class="col-6 col-sm-3 col-md-2 col-xl-1.5" style="min-width: 130px;">
+                            <label class="form-label small text-secondary fw-semibold mb-1">
+                                <i class="fa-regular fa-calendar me-1 text-rounder-orange"></i>{{ __('To date') }}
+                            </label>
+                            <input type="date" name="date_to" value="{{ $input['date_to'] ?? '' }}"
+                                   class="form-control form-control-sm" style="border-radius: 8px; min-height: 38px;">
+                        </div>
+
+                        <!-- 7. Filter Buttons -->
+                        <div class="col-12 col-md-4 col-xl-auto d-flex align-items-center gap-2 mt-2 mt-md-0">
+                            <button type="submit" class="btn btn-orange btn-sm fw-semibold d-inline-flex align-items-center gap-1.5 shadow-sm px-3" style="min-height: 38px; border-radius: 8px;">
+                                <i class="fa-solid fa-filter"></i>
+                                <span>{{ __('Filter') }}</span>
+                            </button>
+
+                            @if(!empty($input['q']) || !empty($input['booking_status_id']) || !empty($input['status_id']) || !empty($input['provider_id']) || !empty($input['resident_id']) || !empty($input['date_from']) || !empty($input['date_to']))
+                                <a href="{{ route('admin.service-orders.index') }}" class="btn btn-outline-secondary btn-sm fw-semibold d-inline-flex align-items-center gap-1 px-3 shadow-sm" style="min-height: 38px; border-radius: 8px;" title="{{ __('Reset filters') }}">
+                                    <i class="fa-solid fa-rotate-left"></i>
+                                    <span>{{ __('Reset') }}</span>
+                                </a>
+                            @endif
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <!-- ========================================== -->
+            <!-- 4. BULK ACTIONS BAR (FOR SELECTED ORDERS)  -->
+            <!-- ========================================== -->
             @adminCan('admin.service-orders.update','PUT')
             <div class="panel p-3 mb-4 shadow-sm" style="border-radius: 14px; border: 1.5px solid #dce8e4; background: #ffffff;">
                 <form id="adminBulkActionForm" method="post" action="{{ route('admin.service-orders.bulk-update') }}">
@@ -101,23 +334,23 @@
             @endadminCan
 
             <!-- ========================================== -->
-            <!-- 1. CLEAN EXECUTIVE TABLE VIEW (DEFAULT)    -->
+            <!-- 5. TABLE VIEW (DEFAULT)                   -->
             <!-- ========================================== -->
             <div id="ordersTableView" class="orders-view-pane">
-                <div class="panel p-3 p-lg-4 mb-4" style="border-radius: 14px;">
+                <div class="panel p-3 p-lg-4 mb-4 shadow-sm" style="border-radius: 14px; background: #ffffff; border: 1.5px solid #dce8e4;">
                     <div class="table-responsive">
-                        <table class="table align-middle mb-0" style="min-width: 860px;">
+                        <table class="table align-middle mb-0" style="min-width: 960px;">
                             <thead>
-                                <tr style="border-bottom: 2px solid #e5ede9;">
+                                <tr style="border-bottom: 2px solid #e5ede9; background: #fafcfb;">
                                     <th style="width: 38px;">
                                         <input type="checkbox" id="selectAllAdminTable" class="form-check-input" title="{{ __('Select all') }}">
                                     </th>
-                                    <th style="width: 13%;">{{ __('Order') }}</th>
-                                    <th style="width: 15%;">{{ __('Resident and home') }}</th>
+                                    <th style="width: 14%;">{{ __('Order') }}</th>
+                                    <th style="width: 18%;">{{ __('Resident and home') }}</th>
                                     <th style="width: 17%;">{{ __('Service') }}</th>
-                                    <th style="width: 22%;">{{ __('Assigned provider') }}</th>
+                                    <th style="width: 20%;">{{ __('Assigned provider') }}</th>
                                     <th style="width: 8%;">{{ __('Photos') }}</th>
-                                    <th style="width: 11%;">{{ __('Status') }}</th>
+                                    <th style="width: 12%;">{{ __('Status') }}</th>
                                     <th style="width: 11%;" class="text-end">{{ __('Actions') }}</th>
                                 </tr>
                             </thead>
@@ -127,7 +360,7 @@
                                         $statusColor = match($order->status_code) {
                                             'completed' => ['bg' => '#eef8f4', 'color' => '#0e6c51', 'border' => '#bde4d5', 'dot' => '#10b981'],
                                             'cancelled' => ['bg' => '#fdf2f2', 'color' => '#b32a2a', 'border' => '#f4c7c7', 'dot' => '#ef4444'],
-                                            'in_progress', 'accepted' => ['bg' => '#e8f4f8', 'color' => '#035368', 'border' => '#bce3eb', 'dot' => '#06b6d4'],
+                                            'in_progress', 'accepted', 'delegate_accepted' => ['bg' => '#e8f4f8', 'color' => '#035368', 'border' => '#bce3eb', 'dot' => '#06b6d4'],
                                             default => ['bg' => '#fff8ec', 'color' => '#b45309', 'border' => '#fed7aa', 'dot' => '#f59e0b'],
                                         };
                                         try {
@@ -135,6 +368,7 @@
                                         } catch (\Throwable $e) {
                                             $schedDate = $order->scheduled_at;
                                         }
+                                        $createdDate = $order->created_at ? $order->created_at->translatedFormat('d M Y · h:i A') : '—';
                                     @endphp
                                     <tr style="border-bottom: 1px solid #edf3f0;">
                                         <!-- Checkbox -->
@@ -142,18 +376,23 @@
                                             <input type="checkbox" value="{{ $order->id }}" class="form-check-input admin-order-cb" data-order-id="{{ $order->id }}">
                                         </td>
 
-                                        <!-- 1. Order ID & Schedule -->
+                                        <!-- 1. Order ID & Dates -->
                                         <td class="py-3">
                                             <div class="d-flex align-items-center gap-1.5 mb-1">
                                                 <a href="{{ route('admin.service-orders.show', $order->id) }}" class="badge text-decoration-none shadow-sm" style="background: var(--petrol); color: #fff; font-size: 0.8rem; padding: 0.35rem 0.65rem; border-radius: 7px; font-weight: 700;" title="{{ __('View details') }}">
                                                     #{{ $order->id }}
                                                 </a>
                                             </div>
-                                            <div class="small text-secondary" style="font-size: 0.76rem;">
-                                                <i class="fa-regular fa-calendar text-rounder-orange me-1"></i>{{ $schedDate }}
+                                            <div class="small text-muted" style="font-size: 0.74rem;" title="{{ __('Created at') }}">
+                                                <i class="fa-regular fa-clock text-secondary me-1"></i>{{ $createdDate }}
                                             </div>
+                                            @if($order->scheduled_at)
+                                                <div class="small text-secondary mt-1" style="font-size: 0.74rem;" title="{{ __('Scheduled at') }}">
+                                                    <i class="fa-regular fa-calendar text-rounder-orange me-1"></i>{{ $schedDate }}
+                                                </div>
+                                            @endif
                                             @if($order->notes)
-                                                <div class="small text-muted text-truncate mt-1" style="max-width: 160px; font-size: 0.74rem;" title="{{ $order->notes }}">
+                                                <div class="small text-muted text-truncate mt-1" style="max-width: 160px; font-size: 0.73rem;" title="{{ $order->notes }}">
                                                     <i class="fa-regular fa-comment-dots text-rounder-orange me-1"></i>{{ $order->notes }}
                                                 </div>
                                             @endif
@@ -162,6 +401,13 @@
                                         <!-- 2. Resident & Home -->
                                         <td class="py-3">
                                             <div class="fw-bold text-dark fs-6">{{ $order->resident_name }}</div>
+                                            @if($order->resident_phone)
+                                                <div class="small text-muted mt-0.5" style="font-size: 0.76rem;">
+                                                    <a href="tel:{{ $order->resident_phone }}" class="text-decoration-none text-muted">
+                                                        <i class="fa-solid fa-phone text-rounder-orange me-1"></i>{{ $order->resident_phone }}
+                                                    </a>
+                                                </div>
+                                            @endif
                                             <div class="small text-secondary mt-1" style="font-size: 0.78rem;">
                                                 <i class="fa-solid fa-house-chimney text-rounder-orange me-1"></i>{{ $order->home_name }}
                                             </div>
@@ -286,13 +532,27 @@
                                     </tr>
                                 @endforelse
                             </tbody>
+                            @if($orders->isNotEmpty())
+                                <tfoot style="border-top: 2px solid #dce8e4; background: #f8faf9;">
+                                    <tr>
+                                        <td colspan="3" class="fw-bold py-3 text-dark">
+                                            {{ __('Total on this page') }}: {{ $orders->count() }} {{ __('orders') }}
+                                        </td>
+                                        <td colspan="5" class="py-3 text-end fw-bold" style="color: var(--petrol);">
+                                            {{ __('Total amounts') }}:
+                                            {{ number_format($orders->sum('total_amount'), 2) }}
+                                            <span class="small fw-normal text-secondary">{{ __('SAR') }}</span>
+                                        </td>
+                                    </tr>
+                                </tfoot>
+                            @endif
                         </table>
                     </div>
                 </div>
             </div>
 
             <!-- ========================================== -->
-            <!-- 2. LUXURY CARDS VIEW                       -->
+            <!-- 6. CARDS VIEW                             -->
             <!-- ========================================== -->
             <div id="ordersCardsView" class="orders-view-pane d-none">
                 @forelse($orders as $order)
@@ -300,7 +560,7 @@
                         $statusColor = match($order->status_code) {
                             'completed' => ['bg' => '#eef8f4', 'color' => '#0e6c51', 'border' => '#bde4d5', 'dot' => '#10b981'],
                             'cancelled' => ['bg' => '#fdf2f2', 'color' => '#b32a2a', 'border' => '#f4c7c7', 'dot' => '#ef4444'],
-                            'in_progress', 'accepted' => ['bg' => '#e8f4f8', 'color' => '#035368', 'border' => '#bce3eb', 'dot' => '#06b6d4'],
+                            'in_progress', 'accepted', 'delegate_accepted' => ['bg' => '#e8f4f8', 'color' => '#035368', 'border' => '#bce3eb', 'dot' => '#06b6d4'],
                             default => ['bg' => '#fff8ec', 'color' => '#b45309', 'border' => '#fed7aa', 'dot' => '#f59e0b'],
                         };
                         try {
@@ -353,15 +613,20 @@
                         <!-- Card Body -->
                         <div class="card-body p-3 p-lg-4">
                             <div class="row g-3">
-                                <!-- Resident & Home -->
+                                <!-- Resident and Home -->
                                 <div class="col-md-4">
                                     <div class="p-3 rounded-3 h-100" style="background: #f8faf9; border: 1px solid #e5ede9;">
                                         <div class="small text-secondary mb-1 fw-medium" style="font-size: 0.78rem;">
                                             <i class="fa-solid fa-user me-1 text-rounder-orange"></i> {{ __('Resident and home') }}
                                         </div>
                                         <div class="fw-bold text-dark fs-6">{{ $order->resident_name }}</div>
+                                        @if($order->resident_phone)
+                                            <div class="small text-muted mt-0.5">
+                                                <i class="fa-solid fa-phone me-1 text-rounder-orange"></i>{{ $order->resident_phone }}
+                                            </div>
+                                        @endif
                                         <div class="small text-secondary mt-1">
-                                            <i class="fa-solid fa-house-chimney text-rounder-orange me-1"></i>{{ $order->home_name }}
+                                            <i class="fa-solid fa-house-chimney text-rounder-orange me-1"></i> {{ $order->home_name }}
                                         </div>
                                     </div>
                                 </div>
@@ -370,24 +635,21 @@
                                 <div class="col-md-4">
                                     <div class="p-3 rounded-3 h-100" style="background: #f8faf9; border: 1px solid #e5ede9;">
                                         <div class="small text-secondary mb-1 fw-medium" style="font-size: 0.78rem;">
-                                            <i class="fa-solid fa-screwdriver-wrench me-1 text-rounder-orange"></i> {{ __('Service') }}
+                                            <i class="fa-solid fa-wrench me-1 text-rounder-orange"></i> {{ __('Service details') }}
                                         </div>
                                         <div class="fw-bold text-dark fs-6">{{ $order->service_name ?? $order->service_code }}</div>
                                         @if($order->sub_service_name || $order->sub_service_code)
-                                            <div class="mt-1">
-                                                <span class="badge" style="background: rgba(2, 51, 62, 0.08); color: var(--petrol); font-weight: 600; padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.76rem;">
-                                                    {{ $order->sub_service_name ?? $order->sub_service_code }}
-                                                </span>
-                                            </div>
+                                            <span class="badge mt-1" style="background: rgba(2, 51, 62, 0.08); color: var(--petrol); font-weight: 600; padding: 0.25rem 0.55rem; border-radius: 6px; font-size: 0.74rem;">
+                                                {{ $order->sub_service_name ?? $order->sub_service_code }}
+                                            </span>
                                         @endif
-                                        <div class="fw-bold fs-6 mt-2" style="color: var(--petrol);">
-                                            {{ number_format($order->total_amount, 2) }}
-                                            <span class="small fw-normal text-secondary">{{ __('SAR') }}</span>
+                                        <div class="fw-bold mt-2 fs-6" style="color: var(--petrol);">
+                                            {{ number_format($order->total_amount, 2) }} <span class="small fw-normal text-secondary">{{ __('SAR') }}</span>
                                         </div>
                                     </div>
                                 </div>
 
-                                <!-- Assigned Provider (Full Width in Box - Zero Truncation!) -->
+                                <!-- Assigned Provider -->
                                 <div class="col-md-4">
                                     <div class="p-3 rounded-3 h-100" style="background: #f8faf9; border: 1px solid #e5ede9;">
                                         <div class="small text-secondary mb-1 fw-medium" style="font-size: 0.78rem;">
@@ -400,66 +662,43 @@
                                                     <i class="fa-solid fa-check-circle me-1"></i> {{ __('Assigned') }}
                                                 </span>
                                                 @if($order->technician_name)
-                                                    <span class="badge" style="background: #e8f4f8; color: var(--petrol); font-weight: 600; font-size: 0.75rem;">
-                                                        <i class="fa-solid fa-user-gear text-rounder-orange me-1"></i> {{ $order->technician_name }}
+                                                    <span class="badge" style="background: #eff6ff; color: #1d4ed8; font-weight: 500; font-size: 0.75rem;">
+                                                        <i class="fa-solid fa-user-gear me-1"></i> {{ $order->technician_name }}
                                                     </span>
                                                 @endif
                                             </div>
                                         @else
-                                            <div class="text-secondary small fst-italic mt-1">
-                                                <i class="fa-solid fa-user-clock me-1"></i> {{ __('Not assigned yet') }}
+                                            <div class="text-secondary small mt-1">
+                                                <span class="badge" style="background: #f4f7f6; color: #768882; font-weight: 500; font-size: 0.76rem; border: 1px dashed #cddad5; padding: 0.35rem 0.65rem;">
+                                                    <i class="fa-solid fa-user-clock me-1"></i> {{ __('Not assigned yet') }}
+                                                </span>
                                             </div>
                                         @endif
                                     </div>
                                 </div>
-
-                                <!-- Notes & Photos -->
-                                @if($order->notes || ($order->bookingMedia && $order->bookingMedia->isNotEmpty()))
-                                    <div class="col-12">
-                                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 p-2.5 px-3 rounded-3" style="background: #fbfdfc; border: 1px solid #e6f0ec;">
-                                            @if($order->notes)
-                                                <div class="d-flex align-items-center gap-2">
-                                                    <span class="small text-secondary fw-semibold" style="font-size: 0.78rem;"><i class="fa-regular fa-comment-dots text-rounder-orange me-1"></i> {{ __('Notes') }}:</span>
-                                                    <span class="small text-dark">{{ $order->notes }}</span>
-                                                </div>
-                                            @endif
-
-                                            @if($order->bookingMedia && $order->bookingMedia->isNotEmpty())
-                                                <div class="d-flex align-items-center gap-2">
-                                                    <span class="small text-secondary fw-semibold" style="font-size: 0.78rem;"><i class="fa-solid fa-images text-rounder-orange me-1"></i> {{ __('Photos') }}:</span>
-                                                    @foreach($order->bookingMedia as $media)
-                                                        <a href="{{ $media->url }}" target="_blank" rel="noopener noreferrer" class="rounded-2 overflow-hidden border shadow-sm d-inline-block">
-                                                            <img src="{{ $media->url }}" alt="Photo" width="36" height="36" style="object-fit: cover;">
-                                                        </a>
-                                                    @endforeach
-                                                </div>
-                                            @endif
-                                        </div>
-                                    </div>
-                                @endif
                             </div>
                         </div>
                     </div>
                 @empty
-                    <div class="panel p-5 text-center text-secondary mb-4" style="border-radius: 14px;">
-                        <i class="fa-solid fa-clipboard-list fs-1 mb-3 text-secondary opacity-50"></i>
-                        <p class="mb-0 fs-6">{{ __('No service orders found') }}</p>
+                    <div class="panel p-5 text-center text-secondary shadow-sm" style="border-radius: 14px; background: #ffffff; border: 1px solid #e2ece8;">
+                        <i class="fa-solid fa-clipboard-list fs-1 mb-2 text-secondary opacity-50"></i>
+                        <div>{{ __('No service orders found') }}</div>
                     </div>
                 @endforelse
             </div>
 
-            <!-- ==================================================== -->
-            <!-- 3. ASSIGNMENT & UPDATE MODAL (FULL WIDTH & SPACIOUS) -->
-            <!-- ==================================================== -->
+            <!-- ========================================== -->
+            <!-- 7. MODALS (ASSIGN & UPDATE STATUS)         -->
+            <!-- ========================================== -->
             @foreach($orders as $order)
                 @adminCan('admin.service-orders.update','PUT')
                 <div class="modal fade" id="orderUpdateModal-{{ $order->id }}" tabindex="-1" aria-labelledby="orderUpdateModalLabel-{{ $order->id }}" aria-hidden="true">
-                    <div class="modal-dialog modal-dialog-centered modal-lg">
+                    <div class="modal-dialog modal-lg modal-dialog-centered">
                         <div class="modal-content border-0 shadow-lg" style="border-radius: 16px; overflow: hidden;">
                             <!-- Modal Header -->
-                            <div class="modal-header py-3 px-4" style="background: var(--petrol); color: #fff;">
+                            <div class="modal-header text-white" style="background: var(--petrol); padding: 1rem 1.5rem;">
                                 <div class="d-flex align-items-center gap-2">
-                                    <span class="badge" style="background: var(--orange); color: #fff; font-size: 0.85rem; padding: 0.35rem 0.7rem; border-radius: 8px;">
+                                    <span class="badge rounded-pill" style="background: rgba(255,255,255,0.2); font-size: 0.85rem; padding: 0.35rem 0.75rem;">
                                         #{{ $order->id }}
                                     </span>
                                     <h5 class="modal-title fw-bold mb-0 fs-6" id="orderUpdateModalLabel-{{ $order->id }}">
@@ -510,7 +749,7 @@
                                         <!-- Technician / Delegate Selection -->
                                         <div class="col-md-6">
                                             <label class="form-label fw-bold text-dark small mb-1">
-                                                <i class="fa-solid fa-user-gear text-rounder-orange me-1"></i> {{ __('Technician / Delegate') }}
+                                                <i class="fa-solid fa-user-gear text-rounder-orange me-1"></i> {{ __('Assign technician') }}
                                             </label>
                                             <select class="form-select technician-select" name="technician_id" style="border-radius: 10px; border-color: #ccdcd6; padding: 0.6rem 0.9rem;">
                                                 <option value="">{{ __('No technician / Not assigned') }}</option>
@@ -522,57 +761,52 @@
                                             </select>
                                         </div>
 
-                                        <!-- Order Status Selection -->
+                                        <!-- Booking Status -->
                                         <div class="col-md-6">
                                             <label class="form-label fw-bold text-dark small mb-1">
-                                                <i class="fa-solid fa-circle-dot text-rounder-orange me-1"></i> {{ __('Status') }} <span class="text-danger">*</span>
+                                                <i class="fa-solid fa-traffic-light text-rounder-orange me-1"></i> {{ __('Status') }}
                                             </label>
-                                            <select class="form-select order-status" name="booking_status_id" required style="border-radius: 10px; border-color: #ccdcd6; padding: 0.6rem 0.9rem;">
+                                            <select class="form-select status-select" name="booking_status_id" required style="border-radius: 10px; border-color: #ccdcd6; padding: 0.6rem 0.9rem;">
                                                 @foreach($statuses as $status)
-                                                    <option value="{{ $status->id }}" data-code="{{ $status->code }}" @selected($order->status_code === $status->code)>
+                                                    <option value="{{ $status->id }}" data-code="{{ $status->code }}" @selected($order->booking_status_id === $status->id)>
                                                         {{ $status->name }}
                                                     </option>
                                                 @endforeach
                                             </select>
                                         </div>
 
-                                        <!-- Final Amount for Commission -->
+                                        <!-- Gross Amount (if complete) -->
                                         <div class="col-md-6">
                                             <label class="form-label fw-bold text-dark small mb-1">
-                                                <i class="fa-solid fa-coins text-rounder-orange me-1"></i> {{ __('Final amount') }}
+                                                <i class="fa-solid fa-money-bill-wave text-rounder-orange me-1"></i> {{ __('Gross amount') }} ({{ __('SAR') }})
                                             </label>
-                                            <div class="input-group">
-                                                <input type="number" step=".01" min="0" max="9999999999.99" name="gross_amount" class="form-control gross-amount" placeholder="{{ __('Final amount for commission') }}" style="border-radius: 10px 0 0 10px; border-color: #ccdcd6; padding: 0.6rem 0.9rem;">
-                                                <span class="input-group-text bg-light text-secondary fw-bold" style="border-radius: 0 10px 10px 0; border-color: #ccdcd6;">{{ __('SAR') }}</span>
-                                            </div>
+                                            <input type="number" step="0.01" min="0" class="form-control gross-amount" name="gross_amount" value="{{ $order->total_amount }}" style="border-radius: 10px; border-color: #ccdcd6; padding: 0.6rem 0.9rem;">
                                         </div>
 
-                                        <!-- Internal Note -->
+                                        <!-- Notes -->
                                         <div class="col-12">
                                             <label class="form-label fw-bold text-dark small mb-1">
-                                                <i class="fa-solid fa-pen-to-square text-rounder-orange me-1"></i> {{ __('Internal note') }}
+                                                <i class="fa-solid fa-note-sticky text-rounder-orange me-1"></i> {{ __('Status update note') }}
                                             </label>
-                                            <input name="note" maxlength="2000" class="form-control" placeholder="{{ __('Internal note') }}" style="border-radius: 10px; border-color: #ccdcd6; padding: 0.6rem 0.9rem;">
+                                            <textarea class="form-control" name="note" rows="2" placeholder="{{ __('Optional internal note') }}" style="border-radius: 10px; border-color: #ccdcd6;"></textarea>
                                         </div>
 
-                                        <!-- Add Photos -->
+                                        <!-- Upload Images -->
                                         <div class="col-12">
-                                            <label class="form-label fw-bold text-dark small mb-1" for="modal-img-{{ $order->id }}">
-                                                <i class="fa-solid fa-camera text-rounder-orange me-1"></i> {{ __('Add photos') }}
+                                            <label class="form-label fw-bold text-dark small mb-1">
+                                                <i class="fa-solid fa-camera text-rounder-orange me-1"></i> {{ __('Upload order images') }}
                                             </label>
-                                            <input id="modal-img-{{ $order->id }}" type="file" name="images[]" class="form-control" accept="image/jpeg,image/png,image/webp,image/jpg" multiple style="border-radius: 10px; border-color: #ccdcd6; padding: 0.55rem 0.85rem;">
+                                            <input type="file" name="images[]" multiple accept="image/*" class="form-control" style="border-radius: 10px; border-color: #ccdcd6;">
                                         </div>
                                     </div>
                                 </div>
 
-                                <!-- Modal Footer -->
-                                <div class="modal-footer py-3 px-4 bg-light d-flex justify-content-between">
-                                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" style="border-radius: 9px; font-weight: 600; padding: 0.45rem 1.2rem;">
+                                <div class="modal-footer p-3" style="background: #f7faf9; border-top: 1px solid #dce8e4;">
+                                    <button type="button" class="btn btn-outline-secondary px-3" data-bs-dismiss="modal" style="border-radius: 8px;">
                                         {{ __('Cancel') }}
                                     </button>
-                                    <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-1.5 px-4 shadow-sm" style="border-radius: 9px; font-weight: 600; padding: 0.45rem 1.4rem;">
-                                        <i class="fa-solid fa-floppy-disk"></i>
-                                        <span>{{ __('Save order update') }}</span>
+                                    <button type="submit" class="btn btn-orange px-4 fw-semibold text-white shadow-sm" style="border-radius: 8px;">
+                                        <i class="fa-solid fa-check me-1"></i> {{ __('Save changes') }}
                                     </button>
                                 </div>
                             </form>
@@ -583,8 +817,13 @@
             @endforeach
 
             <!-- Pagination -->
-            <div class="mt-4">
-                {{ $orders->links() }}
+            <div class="mt-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div class="small text-secondary">
+                    {{ __('Showing') }} <span class="fw-bold text-dark">{{ $orders->firstItem() ?? 0 }}</span> - <span class="fw-bold text-dark">{{ $orders->lastItem() ?? 0 }}</span> {{ __('of') }} <span class="fw-bold text-dark">{{ $orders->total() }}</span> {{ __('orders') }}
+                </div>
+                <div>
+                    {{ $orders->links() }}
+                </div>
             </div>
         </main>
     </div>
@@ -592,14 +831,35 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('assets/vendor/jquery/jquery.min.js') }}"></script>
+<script src="{{ asset('assets/vendor/select2/select2.min.js') }}"></script>
 <script>
-// Synchronize gross amount required status dynamically inside modals
-document.querySelectorAll('.order-status').forEach((select) => {
-    const form = select.closest('form');
-    const amount = form ? form.querySelector('.gross-amount') : null;
-    if (!amount) return;
+$(document).ready(function () {
+    const isRtl = $('html').attr('dir') === 'rtl';
+
+    $('.select2-filter').select2({
+        theme: 'bootstrap-5',
+        dir: isRtl ? 'rtl' : 'ltr',
+        width: '100%',
+        dropdownAutoWidth: true,
+        language: {
+            noResults: function () {
+                return "{{ __('No matching results found') }}";
+            }
+        }
+    });
+});
+
+// Sync status dropdown & gross amount requirement in modals
+document.querySelectorAll('.modal').forEach(modal => {
+    const select = modal.querySelector('.status-select');
+    const amount = modal.querySelector('.gross-amount');
+    if (!select || !amount) return;
+
     const sync = () => {
-        const complete = select.options[select.selectedIndex]?.dataset.code === 'completed';
+        const option = select.selectedOptions[0];
+        const code = option ? option.dataset.code : '';
+        const complete = code === 'completed';
         amount.required = complete;
         amount.placeholder = complete ? @json(__('Final amount for commission')) : @json(__('Optional final amount'));
     };
@@ -698,7 +958,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
     checkboxes.forEach(cb => {
         cb.addEventListener('change', function() {
-            // Keep all matching checkboxes in sync
             const val = this.value;
             const isChecked = this.checked;
             document.querySelectorAll('.admin-order-cb[value="' + val + '"]').forEach(c => {

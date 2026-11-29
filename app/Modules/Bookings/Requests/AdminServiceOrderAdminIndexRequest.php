@@ -16,6 +16,16 @@ class AdminServiceOrderAdminIndexRequest extends AdminRequest
      */
     public function rules(): array
     {
-        return ['resident_home_id' => ['nullable', 'integer'], 'status_id' => ['nullable', 'integer'], 'per_page' => ['sometimes', 'integer', 'between:1,50']];
+        return [
+            'resident_home_id' => ['nullable', 'integer'],
+            'status_id' => ['nullable', 'integer'],
+            'booking_status_id' => ['nullable', 'integer'],
+            'provider_id' => ['nullable', 'string', 'max:50'],
+            'resident_id' => ['nullable', 'integer'],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+            'q' => ['nullable', 'string', 'max:100'],
+            'per_page' => ['sometimes', 'integer', 'between:1,100'],
+        ];
     }
 }

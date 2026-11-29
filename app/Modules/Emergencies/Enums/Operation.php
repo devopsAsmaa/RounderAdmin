@@ -10,4 +10,7 @@ enum Operation: string
     case ApiTechnicianEmergencyUpdate = 'ApiTechnicianEmergencyService.update';
     case ApiTechnicianEmergencySendOtp = 'ApiTechnicianEmergencyService.sendOtp';
     case ApiTechnicianEmergencyConfirm = 'ApiTechnicianEmergencyService.confirm';
+    case ApiTechnicianEmergencyAccept = 'ApiTechnicianEmergencyService.accept';
+    case ApiTechnicianEmergencyDecline = 'ApiTechnicianEmergencyService.decline';
+    case ApiTechnicianEmergencyStart = 'ApiTechnicianEmergencyService.start';
 }

@@ -48,6 +48,10 @@ Route::prefix('provider')->name('provider.')->middleware('auth:provider')->group
         ->middleware('provider:emergencies.view')->name('emergencies.index');
     Route::get('/finance', [\App\Modules\Providers\Controllers\Portal\ProviderPortalController::class, 'financialAccount'])
         ->middleware('provider:finance.view')->name('finance.index');
+    Route::get('/finance/transfers', [\App\Modules\Providers\Controllers\Portal\ProviderPortalController::class, 'financialAccount'])
+        ->middleware('provider:finance.view')->name('finance.transfers');
+    Route::get('/finance/export', [\App\Modules\Providers\Controllers\Portal\ProviderPortalController::class, 'exportFinance'])
+        ->middleware('provider:finance.view')->name('finance.export');
     Route::get('/ratings', [\App\Modules\Providers\Controllers\Portal\ProviderPortalController::class, 'ratings'])
         ->middleware('provider:ratings.view')->name('ratings.index');
     Route::get('/settings', [\App\Modules\Providers\Controllers\Portal\ProviderPortalController::class, 'settings'])
@@ -89,7 +93,14 @@ Route::prefix('provider')->name('provider.')->middleware('auth:provider')->group
 // مسارات Providers فقط؛ الأسماء والروابط العامة محفوظة للتوافق مع العملاء.
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(function () {
     Route::get('/providers/finance', [\App\Modules\Providers\Controllers\Admin\ProviderFinanceController::class, 'index'])->name('providers.finance.index');
+    Route::get('/finance/admin-wallet', [\App\Modules\Providers\Controllers\Admin\ProviderFinanceController::class, 'adminWallet'])->name('finance.admin-wallet');
+    Route::get('/providers/transfers', [\App\Modules\Providers\Controllers\Admin\ProviderFinanceController::class, 'transfers'])->name('providers.transfers.index');
+    Route::get('/providers/transfers/export', [\App\Modules\Providers\Controllers\Admin\ProviderFinanceController::class, 'exportTransfers'])->name('providers.transfers.export');
+    Route::post('/providers/transfers', [\App\Modules\Providers\Controllers\Admin\ProviderFinanceController::class, 'storeTransfer'])->name('providers.transfers.store');
+    Route::delete('/providers/transfers/{id}', [\App\Modules\Providers\Controllers\Admin\ProviderFinanceController::class, 'destroyTransfer'])
+        ->whereNumber('id')->name('providers.transfers.destroy');
     Route::get('/providers/commissions', [\App\Modules\Providers\Controllers\Admin\ProviderFinanceController::class, 'commissions'])->name('providers.commissions.index');
+    Route::get('/providers/commissions/export', [\App\Modules\Providers\Controllers\Admin\ProviderFinanceController::class, 'exportCommissions'])->name('providers.commissions.export');
     Route::post('/providers/commissions/{id}/toggle-status', [\App\Modules\Providers\Controllers\Admin\ProviderFinanceController::class, 'toggleStatus'])
         ->whereNumber('id')->name('providers.commissions.toggle-status');
     Route::get('/providers', [\App\Modules\Providers\Controllers\Admin\ProviderController::class, 'index'])->name('providers.index');

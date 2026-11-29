@@ -3,10 +3,13 @@
 namespace App\Modules\Emergencies\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Modules\Emergencies\Requests\ApiTechnicianEmergencyIndexRequest;
-use App\Modules\Emergencies\Requests\ApiTechnicianEmergencyUpdateStatusRequest;
-use App\Modules\Emergencies\Requests\ApiTechnicianEmergencySendOtpRequest;
+use App\Modules\Emergencies\Requests\ApiTechnicianEmergencyAcceptRequest;
 use App\Modules\Emergencies\Requests\ApiTechnicianEmergencyConfirmRequest;
+use App\Modules\Emergencies\Requests\ApiTechnicianEmergencyDeclineRequest;
+use App\Modules\Emergencies\Requests\ApiTechnicianEmergencyIndexRequest;
+use App\Modules\Emergencies\Requests\ApiTechnicianEmergencySendOtpRequest;
+use App\Modules\Emergencies\Requests\ApiTechnicianEmergencyStartRequest;
+use App\Modules\Emergencies\Requests\ApiTechnicianEmergencyUpdateStatusRequest;
 use App\Modules\Emergencies\Services\ApiTechnicianEmergencyService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -46,6 +49,44 @@ class TechnicianEmergencyController extends Controller
     public function show(int $requestId, Request $request): JsonResponse
     {
         return response()->json($this->service->show($requestId, $request->user()), 200);
+    }
+
+    /**
+     * قبول الفني لبلاغ الطوارئ المسند إليه.
+     * @param int $requestId
+     * @param ApiTechnicianEmergencyAcceptRequest $request
+     * @return JsonResponse
+     */
+    public function accept(int $requestId, ApiTechnicianEmergencyAcceptRequest $request): JsonResponse
+    {
+        return response()->json($this->service->accept($requestId, $request->validated(), $request->user()), 200);
+    }
+
+    /**
+     * اعتذار / رفض الفني لبلاغ الطوارئ المسند إليه.
+     * @param int $requestId
+     * @param ApiTechnicianEmergencyDeclineRequest $request
+     * @return JsonResponse
+     */
+    public function decline(int $requestId, ApiTechnicianEmergencyDeclineRequest $request): JsonResponse
+    {
+        return response()->json($this->service->decline($requestId, $request->validated(), $request->user()), 200);
+    }
+
+    /**
+     * بدء مباشرة بلاغ الطوارئ ورفع صورة قبل المعالجة (image_before).
+     * @param int $requestId
+     * @param ApiTechnicianEmergencyStartRequest $request
+     * @return JsonResponse
+     */
+    public function start(int $requestId, ApiTechnicianEmergencyStartRequest $request): JsonResponse
+    {
+        $input = $request->validated();
+        if ($request->hasFile('image_before')) {
+            $input['image_before'] = $request->file('image_before');
+        }
+
+        return response()->json($this->service->start($requestId, $input, $request->user()), 200);
     }
 
     /**

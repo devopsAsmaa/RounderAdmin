@@ -3,9 +3,12 @@
 namespace App\Modules\Bookings\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Bookings\Requests\ApiTechnicianAcceptOrderRequest;
 use App\Modules\Bookings\Requests\ApiTechnicianConfirmOrderRequest;
+use App\Modules\Bookings\Requests\ApiTechnicianDeclineOrderRequest;
 use App\Modules\Bookings\Requests\ApiTechnicianOrderIndexRequest;
 use App\Modules\Bookings\Requests\ApiTechnicianSendOtpRequest;
+use App\Modules\Bookings\Requests\ApiTechnicianStartOrderRequest;
 use App\Modules\Bookings\Requests\ApiTechnicianUpdateStatusRequest;
 use App\Modules\Bookings\Services\ApiTechnicianBookingService;
 use Illuminate\Http\JsonResponse;
@@ -57,6 +60,44 @@ class TechnicianBookingController extends Controller
     public function sendOtp(int $bookingId, ApiTechnicianSendOtpRequest $request): JsonResponse
     {
         return response()->json($this->service->sendOtp($bookingId, $request->user()), 200);
+    }
+
+    /**
+     * قبول الفني للطلب المسند إليه.
+     * @param int $bookingId
+     * @param ApiTechnicianAcceptOrderRequest $request
+     * @return JsonResponse
+     */
+    public function acceptOrder(int $bookingId, ApiTechnicianAcceptOrderRequest $request): JsonResponse
+    {
+        return response()->json($this->service->acceptOrder($bookingId, $request->validated(), $request->user()), 200);
+    }
+
+    /**
+     * اعتذار / رفض الفني للطلب المسند إليه.
+     * @param int $bookingId
+     * @param ApiTechnicianDeclineOrderRequest $request
+     * @return JsonResponse
+     */
+    public function declineOrder(int $bookingId, ApiTechnicianDeclineOrderRequest $request): JsonResponse
+    {
+        return response()->json($this->service->declineOrder($bookingId, $request->validated(), $request->user()), 200);
+    }
+
+    /**
+     * بدء تنفيذ الطلب ورفع صورة قبل العمل (image_before).
+     * @param int $bookingId
+     * @param ApiTechnicianStartOrderRequest $request
+     * @return JsonResponse
+     */
+    public function startOrder(int $bookingId, ApiTechnicianStartOrderRequest $request): JsonResponse
+    {
+        $input = $request->validated();
+        if ($request->hasFile('image_before')) {
+            $input['image_before'] = $request->file('image_before');
+        }
+
+        return response()->json($this->service->startOrder($bookingId, $input, $request->user()), 200);
     }
 
     /**

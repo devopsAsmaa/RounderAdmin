@@ -24,6 +24,8 @@ use App\Modules\Bookings\Events\BookingsChanged;
 use App\Modules\Bookings\Enums\Operation;
 use App\Modules\Notifications\Models\ResidentNotification;
 use App\Modules\Notifications\Models\NotificationType;
+use App\Services\SimpleXlsxGenerator;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /** قواعد عمل Bookings؛ تستقبل بيانات متحققاً منها دون الاعتماد على HTTP. */
 class AdminServiceOrderAdminService
@@ -36,16 +38,15 @@ class AdminServiceOrderAdminService
 
 
     /**
-     * قراءة بيانات المجال مع الحفاظ على قيود الوصول.
-     * @param array $input
-     * @param User|\App\Modules\Identity\Models\Admin|null $actor
-     * @return mixed
-     * @throws \Throwable عند فشل التحقق من قواعد العمل أو حفظ البيانات.
+     * بناء استعلام طلبات الخدمة وتطبيق جميع الفلاتر المحددة.
+     *
+     * @param array<string, mixed> $input
+     * @param string $locale
+     * @return \Illuminate\Database\Eloquent\Builder
      */
-    public function index(array $input, User|\App\Modules\Identity\Models\Admin|null $actor): mixed
+    protected function buildOrdersQuery(array $input, string $locale): \Illuminate\Database\Eloquent\Builder
     {
-        $locale = app()->getLocale();
-        $orders = Booking::query()
+        $query = Booking::query()
             ->with('bookingMedia')
             ->join('users as residents', 'bookings.resident_id', '=', 'residents.id')
             ->join('homes', 'bookings.home_id', '=', 'homes.id')
@@ -55,29 +56,132 @@ class AdminServiceOrderAdminService
                     ->where('service_translations.locale', '=', $locale);
             })
             ->join('booking_statuses', 'bookings.booking_status_id', '=', 'booking_statuses.id')
-            ->join('booking_status_translations', function ($join) use ($locale) {
+            ->leftJoin('booking_status_translations', function ($join) use ($locale) {
                 $join->on('booking_statuses.id', '=', 'booking_status_translations.booking_status_id')
                     ->where('booking_status_translations.locale', '=', $locale);
             })
             ->leftJoin('booking_provider_assignments', 'bookings.id', '=', 'booking_provider_assignments.booking_id')
-            ->leftJoin('provider_profiles', 'booking_provider_assignments.provider_profile_id', '=', 'provider_profiles.id')
+            ->leftJoin('provider_profiles', function ($join) {
+                $join->on('provider_profiles.id', '=', DB::raw('COALESCE(booking_provider_assignments.provider_profile_id, bookings.service_provider_id)'));
+            })
             ->leftJoin('users as technicians', 'bookings.technician_id', '=', 'technicians.id')
             ->leftJoin('sub_services', 'bookings.sub_service_id', '=', 'sub_services.id')
             ->leftJoin('sub_service_translations', function ($join) use ($locale) {
                 $join->on('sub_services.id', '=', 'sub_service_translations.sub_service_id')
                     ->where('sub_service_translations.locale', '=', $locale);
             })
-            ->select('bookings.*', 'residents.name as resident_name', 'homes.name as home_name',
-                'services.code as service_code', 'service_translations.name as service_name',
-                'sub_services.code as sub_service_code', 'sub_service_translations.name as sub_service_name',
-                'booking_statuses.code as status_code', 'booking_status_translations.name as status_name',
-                'provider_profiles.id as provider_profile_id', 'provider_profiles.company_name as provider_name',
-                'technicians.name as technician_name')
-            ->orderByDesc('bookings.created_at')->paginate(25);
+            ->select(
+                'bookings.*',
+                'residents.name as resident_name',
+                'residents.phone as resident_phone',
+                'homes.name as home_name',
+                'services.code as service_code',
+                'service_translations.name as service_name',
+                'sub_services.code as sub_service_code',
+                'sub_service_translations.name as sub_service_name',
+                'booking_statuses.code as status_code',
+                'booking_status_translations.name as status_name',
+                'provider_profiles.id as provider_profile_id',
+                'provider_profiles.company_name as provider_name',
+                'technicians.name as technician_name',
+                'technicians.phone as technician_phone'
+            );
+
+        // فلترة الحالة
+        $statusId = $input['booking_status_id'] ?? ($input['status_id'] ?? null);
+        if (!empty($statusId)) {
+            $query->where('bookings.booking_status_id', (int) $statusId);
+        }
+
+        // فلترة مزود الخدمة
+        if (!empty($input['provider_id'])) {
+            $pId = $input['provider_id'];
+            if ($pId === 'unassigned') {
+                $query->whereNull('booking_provider_assignments.provider_profile_id')
+                      ->whereNull('bookings.service_provider_id');
+            } else {
+                $query->where(function ($q) use ($pId) {
+                    $q->where('booking_provider_assignments.provider_profile_id', (int) $pId)
+                      ->orWhere('bookings.service_provider_id', (int) $pId)
+                      ->orWhere('bookings.provider_id', (int) $pId);
+                });
+            }
+        }
+
+        // فلترة العميل
+        if (!empty($input['resident_id'])) {
+            $query->where('bookings.resident_id', (int) $input['resident_id']);
+        }
+
+        // فلترة التاريخ (من تاريخ)
+        if (!empty($input['date_from'])) {
+            $query->whereDate('bookings.created_at', '>=', $input['date_from']);
+        }
+
+        // فلترة التاريخ (إلى تاريخ)
+        if (!empty($input['date_to'])) {
+            $query->whereDate('bookings.created_at', '<=', $input['date_to']);
+        }
+
+        // بحث سريع بالرقم أو الاسم أو الجوال أو العقار أو الخدمة
+        if (!empty($input['q'])) {
+            $term = trim($input['q']);
+            $query->where(function ($q) use ($term) {
+                if (is_numeric($term)) {
+                    $q->where('bookings.id', (int) $term);
+                }
+                $q->orWhere('residents.name', 'like', "%{$term}%")
+                  ->orWhere('residents.phone', 'like', "%{$term}%")
+                  ->orWhere('homes.name', 'like', "%{$term}%")
+                  ->orWhere('services.code', 'like', "%{$term}%")
+                  ->orWhere('bookings.notes', 'like', "%{$term}%");
+            });
+        }
+
+        return $query;
+    }
+
+    /**
+     * قراءة بيانات المجال مع تطبيق الفلاتر وحساب إحصائيات لوحة التحكم.
+     *
+     * @param array<string, mixed> $input
+     * @param User|\App\Modules\Identity\Models\Admin|null $actor
+     * @return array<string, mixed>
+     */
+    public function index(array $input, User|\App\Modules\Identity\Models\Admin|null $actor): array
+    {
+        $locale = app()->getLocale();
+        $query = $this->buildOrdersQuery($input, $locale);
+
+        // حساب الإحصائيات (KPIs) بناءً على نتائج الفلترة المطبقة
+        $kpiQuery = clone $query;
+        $totalOrders = (clone $kpiQuery)->count('bookings.id');
+        $totalAmount = (float) (clone $kpiQuery)->sum('bookings.total_amount');
+        $completedOrders = (clone $kpiQuery)->where('booking_statuses.code', BookingStatusCode::Completed->value)->count('bookings.id');
+        $pendingOrders = (clone $kpiQuery)->whereIn('booking_statuses.code', [
+            BookingStatusCode::Pending->value,
+            BookingStatusCode::Confirmed->value,
+            BookingStatusCode::DelegateAccepted->value,
+            BookingStatusCode::InProgress->value,
+        ])->count('bookings.id');
+
+        $kpiStats = [
+            'total_orders' => $totalOrders,
+            'total_amount' => $totalAmount,
+            'completed_orders' => $completedOrders,
+            'pending_orders' => $pendingOrders,
+        ];
+
+        $orders = $query->orderByDesc('bookings.created_at')
+            ->paginate((int) ($input['per_page'] ?? 25))
+            ->withQueryString();
 
         $providers = ProviderProfile::query()->join('users', 'provider_profiles.user_id', '=', 'users.id')
-            ->where('provider_profiles.is_approved', true)->select('provider_profiles.id', 'provider_profiles.company_name', 'users.name')
-            ->orderBy('provider_profiles.company_name')->get();
+            ->where('provider_profiles.is_approved', true)
+            ->select('provider_profiles.id', 'provider_profiles.company_name', 'users.name')
+            ->orderBy('provider_profiles.company_name')
+            ->get();
+
         $statuses = BookingStatus::query()->join('booking_status_translations', function ($join) use ($locale) {
             $join->on('booking_statuses.id', '=', 'booking_status_translations.booking_status_id')
                 ->where('booking_status_translations.locale', '=', $locale);
@@ -88,7 +192,101 @@ class AdminServiceOrderAdminService
             ->select('users.id', 'users.name', 'users.phone', 'users.provider_profile_id', 'provider_profiles.company_name as provider_name')
             ->orderBy('users.name')->get();
 
-        return compact('orders', 'providers', 'statuses', 'technicians');
+        $residents = User::query()
+            ->whereIn('id', Booking::query()->select('resident_id')->distinct())
+            ->orderBy('name')
+            ->get(['id', 'name', 'phone']);
+
+        return compact('orders', 'providers', 'statuses', 'technicians', 'residents', 'kpiStats', 'input');
+    }
+
+    /**
+     * تصدير طلبات الخدمات إلى ملف إكسل رسمي (.xlsx) متوافق مع الفلاتر ويدعم RTL وعرض الأعمدة وسطر الإجمالي.
+     *
+     * @param array<string, mixed> $input
+     * @param User|\App\Modules\Identity\Models\Admin|null $actor
+     * @return BinaryFileResponse
+     */
+    public function export(array $input, User|\App\Modules\Identity\Models\Admin|null $actor): BinaryFileResponse
+    {
+        $locale = app()->getLocale();
+        $orders = $this->buildOrdersQuery($input, $locale)
+            ->orderByDesc('bookings.created_at')
+            ->get();
+
+        $totalCount = $orders->count();
+        $totalSum = (float) $orders->sum('total_amount');
+
+        $columns = [
+            ['title' => '#', 'width' => 10, 'align' => 'center'],
+            ['title' => 'العميل', 'width' => 26, 'align' => 'right'],
+            ['title' => 'رقم الجوال', 'width' => 18, 'align' => 'center'],
+            ['title' => 'العقار', 'width' => 22, 'align' => 'right'],
+            ['title' => 'الخدمة الرئيسية', 'width' => 25, 'align' => 'right'],
+            ['title' => 'الخدمة الفرعية', 'width' => 25, 'align' => 'right'],
+            ['title' => 'مزود الخدمة', 'width' => 32, 'align' => 'right'],
+            ['title' => 'المندوب / الفني', 'width' => 22, 'align' => 'right'],
+            ['title' => 'حالة الطلب', 'width' => 20, 'align' => 'center'],
+            ['title' => 'المبلغ (ر.س)', 'width' => 20, 'align' => 'center', 'is_amount' => true],
+            ['title' => 'تاريخ ووقت الطلب', 'width' => 22, 'align' => 'center'],
+            ['title' => 'الموعد المجدول', 'width' => 22, 'align' => 'center'],
+            ['title' => 'ملاحظات', 'width' => 30, 'align' => 'right'],
+        ];
+
+        $rows = [];
+        foreach ($orders as $o) {
+            $serviceName = $o->service_name ?: ($o->service_code ?: '—');
+            $subServiceName = $o->sub_service_name ?: ($o->sub_service_code ?: '—');
+            $providerName = $o->provider_name ?: 'غير معيّن';
+            $technicianName = $o->technician_name ?: '—';
+            $statusName = $o->status_name ?: $o->status_code;
+            $amountStr = number_format((float) $o->total_amount, 2, '.', '') . ' ر.س';
+            $createdStr = $o->created_at ? $o->created_at->format('Y-m-d H:i') : '—';
+            $scheduledStr = $o->scheduled_at ? date('Y-m-d H:i', strtotime($o->scheduled_at)) : '—';
+
+            $rows[] = [
+                '#' . $o->id,
+                $o->resident_name ?: '—',
+                $o->resident_phone ?: '—',
+                $o->home_name ?: '—',
+                $serviceName,
+                $subServiceName,
+                $providerName,
+                $technicianName,
+                $statusName,
+                $amountStr,
+                $createdStr,
+                $scheduledStr,
+                $o->notes ?: '',
+            ];
+        }
+
+        $totalRow = [
+            'الإجمالي',
+            'عدد الطلبات: ' . $totalCount,
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            number_format($totalSum, 2, '.', '') . ' ر.س',
+            '',
+            '',
+            '',
+        ];
+
+        $filename = 'service-orders-' . date('Y-m-d') . '.xlsx';
+        $generator = app(SimpleXlsxGenerator::class);
+
+        return $generator->download(
+            $filename,
+            'طلبات الخدمات',
+            $columns,
+            $rows,
+            $totalRow
+        );
     }
 
     /**

@@ -276,6 +276,10 @@ class AdminProviderService
                 }
             }
 
+            if ($contract && blank($contract->terms)) {
+                app(\App\Modules\Providers\Services\ProviderPortalService::class)->ensureContractTerms($contract, $provider);
+            }
+
             DB::afterCommit(fn () => event(new ProvidersChanged(Operation::AdminProviderUpdate, $actor?->id)));
 
             $this->sendApprovalNotification($provider);

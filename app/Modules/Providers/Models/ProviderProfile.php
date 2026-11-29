@@ -125,4 +125,13 @@ class ProviderProfile extends Model
         return $this->hasMany(ProviderContract::class, 'provider_profile_id');
     }
 
+    public function transfers(): HasMany
+    {
+        return $this->hasMany(ProviderTransfer::class, 'provider_profile_id');
+    }
+
+    public function commissionEntries(): HasMany
+    {
+        return $this->hasMany(ProviderCommissionEntry::class, 'provider_profile_id');
+    }
 }

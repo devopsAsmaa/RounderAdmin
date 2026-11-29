@@ -10,4 +10,7 @@ enum Operation: string
     case AdminOrderCreationStoreService = 'AdminOrderCreationService.storeService';
     case ApiTechnicianConfirmOrder = 'ApiTechnicianBookingService.confirmOrder';
     case ApiTechnicianUpdateStatus = 'ApiTechnicianBookingService.updateStatus';
+    case ApiTechnicianAcceptOrder = 'ApiTechnicianBookingService.acceptOrder';
+    case ApiTechnicianDeclineOrder = 'ApiTechnicianBookingService.declineOrder';
+    case ApiTechnicianStartOrder = 'ApiTechnicianBookingService.startOrder';
 }

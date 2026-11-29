@@ -12,6 +12,7 @@ use App\Modules\Providers\Services\ProviderPortalService;
 use App\Core\Support\SaudiPhone;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ProviderPortalController extends Controller
 {
@@ -41,7 +42,7 @@ class ProviderPortalController extends Controller
          abort_unless($this->portal->allows($this->actor($request), $profile, 'contract.view'), 403);
         $contract = $this->portal->contractFor($profile);
         abort_unless($contract, 404);
-        $terms = app(\App\Services\RichTextSanitizer::class)->clean($contract->terms);
+        $terms = $this->portal->ensureContractTerms($contract, $profile);
 
         return view('provider.contract', compact('profile', 'contract', 'terms'));
     }
@@ -50,7 +51,12 @@ class ProviderPortalController extends Controller
     {
         $profile = $this->profile($request);
         abort_unless($this->portal->allows($this->actor($request), $profile, 'contract.view'), 403);
-        abort_unless($profile->is_approved && $this->portal->contractFor($profile), 404);
+        $contract = $this->portal->contractFor($profile);
+        abort_unless($profile->is_approved && $contract, 404);
+
+        if (blank($contract->terms)) {
+            $this->portal->ensureContractTerms($contract, $profile);
+        }
 
         return app(\App\Modules\Providers\Controllers\Admin\ProviderContractPdfController::class)
             ->download($profile);
@@ -150,7 +156,26 @@ class ProviderPortalController extends Controller
 
     public function financialAccount(Request $request): \Illuminate\Contracts\View\View
     {
-        return view('provider.finance.index', $this->portal->financialAccount($this->profile($request)));
+        $profile = $this->profile($request);
+        $filters = $request->query();
+        if ($request->routeIs('provider.finance.transfers') && !isset($filters['tab'])) {
+            $filters['tab'] = 'transfers';
+        }
+
+        return view('provider.finance.index', $this->portal->financialAccount($profile, $filters));
+    }
+
+    public function exportFinance(Request $request): BinaryFileResponse
+    {
+        $profile = $this->profile($request);
+        abort_unless($this->portal->allows($this->actor($request), $profile, 'finance.view'), 403);
+
+        $tab = $request->query('tab', 'transfers');
+        if ($tab === 'commissions' || $tab === 'entries') {
+            return $this->portal->exportCommissions($profile, $request->query());
+        }
+
+        return $this->portal->exportTransfers($profile, $request->query());
     }
 
     public function ratings(Request $request): \Illuminate\Contracts\View\View

@@ -29,13 +29,23 @@ class DatabaseSeeder extends Seeder {
   foreach(['admin'=>['ar'=>'مدير النظام','en'=>'Administrator'],'resident'=>['ar'=>'ساكن','en'=>'Resident'],'provider'=>['ar'=>'مقدم خدمة','en'=>'Service provider']] as $code=>$names){
    $role=Role::firstOrCreate(['code'=>$code]); foreach($names as $locale=>$name) RoleTranslation::updateOrCreate(['role_id'=>$role->id,'locale'=>$locale],['name'=>$name]);
   }
-  foreach(['pending'=>['ar'=>'قيد الانتظار','en'=>'Pending','ur'=>'زیرِ التوا'],'confirmed'=>['ar'=>'مؤكد','en'=>'Confirmed','ur'=>'تصدیق شدہ'],'in_progress'=>['ar'=>'جارٍ التنفيذ','en'=>'In progress','ur'=>'جاری ہے'],'completed'=>['ar'=>'مكتمل','en'=>'Completed','ur'=>'مکمل'],'cancelled'=>['ar'=>'ملغي','en'=>'Cancelled','ur'=>'منسوخ']] as $code=>$names){
+  foreach([
+   'pending'=>['ar'=>'قيد الانتظار','en'=>'Pending','ur'=>'زیرِ التوا'],
+   'confirmed'=>['ar'=>'مؤكد','en'=>'Confirmed','ur'=>'تصدیق شدہ'],
+   'delegate_accepted'=>['ar'=>'تم القبول من قبل المندوب','en'=>'Accepted by delegate','ur'=>'نمائندے کی طرف سے قبول'],
+   'delegate_rejected'=>['ar'=>'تم الرفض من قبل المندوب','en'=>'Rejected by delegate','ur'=>'نمائندے کی طرف سے مسترد'],
+   'in_progress'=>['ar'=>'جارٍ التنفيذ','en'=>'In progress','ur'=>'جاری ہے'],
+   'completed'=>['ar'=>'مكتمل','en'=>'Completed','ur'=>'مکمل'],
+   'cancelled'=>['ar'=>'ملغي','en'=>'Cancelled','ur'=>'منسوخ'],
+  ] as $code=>$names){
    $status=BookingStatus::firstOrCreate(['code'=>$code]); foreach($names as $locale=>$name) BookingStatusTranslation::updateOrCreate(['booking_status_id'=>$status->id,'locale'=>$locale],['name'=>$name]);
   }
   foreach(['pending','paid','failed','refunded'] as $code) PaymentStatus::firstOrCreate(['code'=>$code]);
   foreach([
    'received'=>['ar'=>'تم الاستلام','en'=>'Received','ur'=>'موصول'],
    'assigned'=>['ar'=>'تم تعيين فريق','en'=>'Team assigned','ur'=>'ٹیم مقرر'],
+   'delegate_accepted'=>['ar'=>'تم القبول من قبل المندوب','en'=>'Accepted by delegate','ur'=>'نمائندے کی طرف سے قبول'],
+   'delegate_rejected'=>['ar'=>'تم الرفض من قبل المندوب','en'=>'Rejected by delegate','ur'=>'نمائندے کی طرف سے مسترد'],
    'on_the_way'=>['ar'=>'الفريق في الطريق','en'=>'Team on the way','ur'=>'ٹیم راستے میں'],
    'resolved'=>['ar'=>'تمت المعالجة','en'=>'Resolved','ur'=>'حل ہوگیا'],
    'cancelled'=>['ar'=>'ملغي','en'=>'Cancelled','ur'=>'منسوخ'],

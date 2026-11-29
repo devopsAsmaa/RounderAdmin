@@ -5,6 +5,8 @@ enum EmergencyStatusCode: string
 {
     case Received = 'received';
     case Assigned = 'assigned';
+    case DelegateAccepted = 'delegate_accepted';
+    case DelegateRejected = 'delegate_rejected';
     case OnTheWay = 'on_the_way';
     case Resolved = 'resolved';
     case Cancelled = 'cancelled';
