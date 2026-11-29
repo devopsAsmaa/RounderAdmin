@@ -2432,6 +2432,100 @@
                     "response": []
                 },
                 {
+                    "name": "GET /technician/orders (Nearest to Location - lat, long)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/v1/technician/orders?lat=24.7136&long=46.6753&per_page=15",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "v1",
+                                "technician",
+                                "orders"
+                            ],
+                            "query": [
+                                {
+                                    "key": "lat",
+                                    "value": "24.7136",
+                                    "description": "خط عرض موقع الفني"
+                                },
+                                {
+                                    "key": "long",
+                                    "value": "46.6753",
+                                    "description": "خط طول موقع الفني"
+                                },
+                                {
+                                    "key": "per_page",
+                                    "value": "15"
+                                }
+                            ]
+                        },
+                        "description": "فلترة وترتيب الطلبات بحسب الأقرب لموقع الفني الحالي بالـ lat و long، مع إرجاع المسافة بالكيلومتر distance_km والنص distance_text."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "GET /technician/orders (Nearest with Radius in KM)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/v1/technician/orders?lat=24.7136&long=46.6753&radius=25&per_page=15",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "v1",
+                                "technician",
+                                "orders"
+                            ],
+                            "query": [
+                                {
+                                    "key": "lat",
+                                    "value": "24.7136"
+                                },
+                                {
+                                    "key": "long",
+                                    "value": "46.6753"
+                                },
+                                {
+                                    "key": "radius",
+                                    "value": "25"
+                                },
+                                {
+                                    "key": "per_page",
+                                    "value": "15"
+                                }
+                            ]
+                        },
+                        "description": "جلب الطلبات الأقرب لموقع الفني والمحصورة ضمن مسافة محددة (مثلاً 25 كم)."
+                    },
+                    "response": []
+                },
+                {
                     "name": "GET /technician/orders (Tasks / Ongoing Tasks)",
                     "request": {
                         "method": "GET",
@@ -2468,6 +2562,86 @@
                             ]
                         },
                         "description": "استعراض كافة المهام المقبولة والتي قيد التنفيذ للفني (تبويب المهام)."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "GET /technician/orders (Completed Orders - tab=completed)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/v1/technician/orders?tab=completed&per_page=15",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "v1",
+                                "technician",
+                                "orders"
+                            ],
+                            "query": [
+                                {
+                                    "key": "tab",
+                                    "value": "completed"
+                                },
+                                {
+                                    "key": "per_page",
+                                    "value": "15"
+                                }
+                            ]
+                        },
+                        "description": "استعراض الطلبات المكتملة المنتهية للفني عبر التبويب tab=completed."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "GET /technician/orders (Completed Orders - status=completed)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/v1/technician/orders?status=completed&per_page=15",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "v1",
+                                "technician",
+                                "orders"
+                            ],
+                            "query": [
+                                {
+                                    "key": "status",
+                                    "value": "completed"
+                                },
+                                {
+                                    "key": "per_page",
+                                    "value": "15"
+                                }
+                            ]
+                        },
+                        "description": "استعراض الطلبات المكتملة المنتهية للفني عبر status=completed أو completed=1."
                     },
                     "response": []
                 },
@@ -2774,6 +2948,52 @@
                             ]
                         },
                         "description": "استعراض بلاغات الطوارئ المسندة للفني مع خيارات التبويب (قيد المتابعة / مكتملة)."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "GET /technician/emergencies (Nearest to Location - lat, long)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/v1/technician/emergencies?lat=24.7136&long=46.6753&per_page=15",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "v1",
+                                "technician",
+                                "emergencies"
+                            ],
+                            "query": [
+                                {
+                                    "key": "lat",
+                                    "value": "24.7136",
+                                    "description": "خط عرض موقع الفني"
+                                },
+                                {
+                                    "key": "long",
+                                    "value": "46.6753",
+                                    "description": "خط طول موقع الفني"
+                                },
+                                {
+                                    "key": "per_page",
+                                    "value": "15"
+                                }
+                            ]
+                        },
+                        "description": "استعراض بلاغات الطوارئ المسندة للفني مرتبة بالأقرب لموقعه مع إرجاع distance_km و distance_text."
                     },
                     "response": []
                 },

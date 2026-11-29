@@ -513,6 +513,89 @@
                     "response": []
                 },
                 {
+                    "name": "GET List Orders Nearest to Technician (الأقرب لموقع الفني بالـ lat, long)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/v1/technician/orders?lat=24.7136&long=46.6753&per_page=15",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "v1", "technician", "orders"],
+                            "query": [
+                                {
+                                    "key": "lat",
+                                    "value": "24.7136",
+                                    "description": "خط عرض موقع الفني الحالي"
+                                },
+                                {
+                                    "key": "long",
+                                    "value": "46.6753",
+                                    "description": "خط طول موقع الفني الحالي"
+                                },
+                                {
+                                    "key": "per_page",
+                                    "value": "15"
+                                }
+                            ]
+                        },
+                        "description": "فلترة وترتيب الطلبات بحسب الأقرب لموقع الفني الحالي (الأقرب مسافة يرجع أولاً)، مع إرجاع المسافة distance_km ونص المسافة distance_text وإحداثيات الموقع."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "GET List Orders Nearest with Radius (الأقرب بنصف قطر بالكيلومتر)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/v1/technician/orders?lat=24.7136&long=46.6753&radius=25&per_page=15",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "v1", "technician", "orders"],
+                            "query": [
+                                {
+                                    "key": "lat",
+                                    "value": "24.7136",
+                                    "description": "خط عرض موقع الفني"
+                                },
+                                {
+                                    "key": "long",
+                                    "value": "46.6753",
+                                    "description": "خط طول موقع الفني"
+                                },
+                                {
+                                    "key": "radius",
+                                    "value": "25",
+                                    "description": "أقصى مسافة بالكيلومتر من موقع الفني"
+                                },
+                                {
+                                    "key": "per_page",
+                                    "value": "15"
+                                }
+                            ]
+                        },
+                        "description": "جلب الطلبات القريبة من موقع الفني ضمن نطاق محدد (مثلاً 25 كم) مرتبة بالأقرب."
+                    },
+                    "response": []
+                },
+                {
                     "name": "GET List Ongoing Tasks (tab=tasks)",
                     "request": {
                         "method": "GET",
@@ -671,6 +754,79 @@
                             ]
                         },
                         "description": "فلترة الطلبات المكتملة فقط."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "GET List Completed Orders (status=completed)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/v1/technician/orders?status=completed&per_page=15",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "v1", "technician", "orders"],
+                            "query": [
+                                {
+                                    "key": "status",
+                                    "value": "completed",
+                                    "description": "الطلبات المكتملة"
+                                },
+                                {
+                                    "key": "per_page",
+                                    "value": "15"
+                                }
+                            ]
+                        },
+                        "description": "استعراض الطلبات المكتملة المنتهية عبر الفلتر المباشر status=completed."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "GET List Completed Orders with Emergencies (الطلبات وبلاغات الطوارئ المكتملة معاً)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/v1/technician/orders?tab=completed&include_emergencies=1&per_page=15",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "v1", "technician", "orders"],
+                            "query": [
+                                {
+                                    "key": "tab",
+                                    "value": "completed",
+                                    "description": "الطلبات المكتملة"
+                                },
+                                {
+                                    "key": "include_emergencies",
+                                    "value": "1",
+                                    "description": "دمج بلاغات الطوارئ المكتملة/المعالجة مع الطلبات العادية المكتملة"
+                                },
+                                {
+                                    "key": "per_page",
+                                    "value": "15"
+                                }
+                            ]
+                        },
+                        "description": "إرجاع كافة الطلبات وبلاغات الطوارئ المكتملة معاً في قائمة موحدة، حيث يحمل كل عنصر حقل order_type بقيمة booking أو emergency لتسهيل عرضها في شاشة السجل أو الأرباح في Flutter."
                     },
                     "response": []
                 },
@@ -1198,6 +1354,45 @@
                             ]
                         },
                         "description": "فلترة بلاغات الطوارئ النشطة (قيد المتابعة) مثل حريق أو دخان وتسريب مياه."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "GET List Emergencies Nearest to Technician (الأقرب لموقع الفني بالـ lat, long)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/v1/technician/emergencies?lat=24.7136&long=46.6753&per_page=15",
+                            "host": ["{{base_url}}"],
+                            "path": ["api", "v1", "technician", "emergencies"],
+                            "query": [
+                                {
+                                    "key": "lat",
+                                    "value": "24.7136",
+                                    "description": "خط عرض موقع الفني"
+                                },
+                                {
+                                    "key": "long",
+                                    "value": "46.6753",
+                                    "description": "خط طول موقع الفني"
+                                },
+                                {
+                                    "key": "per_page",
+                                    "value": "15"
+                                }
+                            ]
+                        },
+                        "description": "استعراض بلاغات الطوارئ المسندة للفني مرتبة بالأقرب لموقعه مع إرجاع distance_km و distance_text."
                     },
                     "response": []
                 },

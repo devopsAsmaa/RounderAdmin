@@ -519,7 +519,8 @@ class TechnicianApiTest extends TestCase
         Cache::put('order_completion_otp_' . $this->booking->id, $otp, now()->addMinutes(15));
         $image = UploadedFile::fake()->image('repair_completed.jpg', 800, 600);
 
-        $response = $this->postJson('/api/v1/technician/orders/' . $this->booking->id . '/confirm', [
+        // 1. Finish order via /finish endpoint
+        $response = $this->postJson('/api/v1/technician/orders/' . $this->booking->id . '/finish', [
             'otp' => $otp,
             'image_after' => $image,
             'note' => 'تم استبدال المفتاح واختبار التكييف بنجاح',
@@ -528,6 +529,8 @@ class TechnicianApiTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('status', true)
             ->assertJsonPath('data.order.status.code', BookingStatusCode::Completed->value)
+            ->assertJsonPath('data.order.status.name', 'مكتمل')
+            ->assertJsonPath('data.order.is_completed', true)
             ->assertJsonPath('data.order.has_after_image', true)
             ->assertJsonPath('data.after_image.kind', 'after');
 
@@ -553,6 +556,29 @@ class TechnicianApiTest extends TestCase
 
         // Verify OTP cleared from cache
         $this->assertNull(Cache::get('order_completion_otp_' . $this->booking->id));
+
+        // 2. Order MUST appear in completed orders list via tab=completed
+        $completedResponse = $this->getJson('/api/v1/technician/orders?tab=completed');
+        $completedResponse->assertStatus(200);
+        $completedIds = collect($completedResponse->json('data'))->pluck('id')->all();
+        $this->assertContains($this->booking->id, $completedIds);
+
+        // 3. Order MUST also appear via status=completed and completed=1
+        $statusCompletedResponse = $this->getJson('/api/v1/technician/orders?status=completed');
+        $statusCompletedResponse->assertStatus(200);
+        $statusIds = collect($statusCompletedResponse->json('data'))->pluck('id')->all();
+        $this->assertContains($this->booking->id, $statusIds);
+
+        $flagCompletedResponse = $this->getJson('/api/v1/technician/orders?completed=1');
+        $flagCompletedResponse->assertStatus(200);
+        $flagIds = collect($flagCompletedResponse->json('data'))->pluck('id')->all();
+        $this->assertContains($this->booking->id, $flagIds);
+
+        // 4. Order MUST NOT appear in active orders list
+        $activeResponse = $this->getJson('/api/v1/technician/orders');
+        $activeResponse->assertStatus(200);
+        $activeIds = collect($activeResponse->json('data'))->pluck('id')->all();
+        $this->assertNotContains($this->booking->id, $activeIds);
     }
 
     public function test_technician_can_update_status_to_in_progress(): void
@@ -964,5 +990,159 @@ class TechnicianApiTest extends TestCase
         $rejectedEmergencyStatusId = EmergencyRequestStatus::query()->where('code', EmergencyStatusCode::DelegateRejected->value)->value('id');
         $this->assertSame($rejectedEmergencyStatusId, $emergency->fresh()->status_id);
         $this->assertNull($emergency->fresh()->handled_by);
+    }
+
+    public function test_technician_can_filter_orders_by_nearest_location_coordinates(): void
+    {
+        Sanctum::actingAs($this->technician);
+
+        // Home Near: (24.7136, 46.6753)
+        $nearHome = Home::query()->create([
+            'city_id' => $this->booking->home->city_id,
+            'name' => 'مجمع النخيل القريب',
+            'address' => 'طريق الملك فهد، الرياض',
+            'district' => 'العليا',
+            'latitude' => 24.7136,
+            'longitude' => 46.6753,
+        ]);
+
+        // Home Far: (24.8500, 46.7500) - ~17 km away
+        $farHome = Home::query()->create([
+            'city_id' => $this->booking->home->city_id,
+            'name' => 'مجمع الياسمين البعيد',
+            'address' => 'طريق الثمامة، شمال الرياض',
+            'district' => 'الياسمين',
+            'latitude' => 24.8500,
+            'longitude' => 46.7500,
+        ]);
+
+        $confirmedStatusId = BookingStatus::query()->where('code', BookingStatusCode::Confirmed->value)->value('id');
+
+        $nearBooking = Booking::query()->create([
+            'resident_id' => $this->resident->id,
+            'service_id' => $this->service->id,
+            'sub_service_id' => $this->subService->id,
+            'home_id' => $nearHome->id,
+            'resident_home_id' => $this->booking->resident_home_id,
+            'booking_status_id' => $confirmedStatusId,
+            'technician_id' => $this->technician->id,
+            'total_amount' => 150,
+            'scheduled_at' => now()->toDateString(),
+        ]);
+
+        $farBooking = Booking::query()->create([
+            'resident_id' => $this->resident->id,
+            'service_id' => $this->service->id,
+            'sub_service_id' => $this->subService->id,
+            'home_id' => $farHome->id,
+            'resident_home_id' => $this->booking->resident_home_id,
+            'booking_status_id' => $confirmedStatusId,
+            'technician_id' => $this->technician->id,
+            'total_amount' => 250,
+            'scheduled_at' => now()->toDateString(),
+        ]);
+
+        // 1. Pass technician coordinates close to Near Home (24.7130, 46.6750)
+        $response = $this->getJson('/api/v1/technician/orders?lat=24.7130&long=46.6750');
+        $response->assertStatus(200)
+            ->assertJsonPath('status', true);
+
+        $items = $response->json('data');
+        $this->assertNotEmpty($items);
+
+        // Near booking should appear BEFORE far booking
+        $nearIndex = array_search($nearBooking->id, array_column($items, 'id'));
+        $farIndex = array_search($farBooking->id, array_column($items, 'id'));
+
+        $this->assertNotFalse($nearIndex);
+        $this->assertNotFalse($farIndex);
+        $this->assertLessThan($farIndex, $nearIndex, 'Near booking must be ordered before far booking.');
+
+        // Verify distance fields
+        $nearItem = $items[$nearIndex];
+        $this->assertArrayHasKey('distance_km', $nearItem);
+        $this->assertArrayHasKey('distance_text', $nearItem);
+        $this->assertNotNull($nearItem['distance_km']);
+        $this->assertLessThan(1.0, (float) $nearItem['distance_km']); // Under 1 km away
+        $this->assertNotNull($nearItem['home']['latitude']);
+        $this->assertNotNull($nearItem['home']['longitude']);
+
+        // 2. Filter by radius=5 km (only near booking should return, far booking excluded)
+        $radiusResponse = $this->getJson('/api/v1/technician/orders?lat=24.7130&long=46.6750&radius=5');
+        $radiusResponse->assertStatus(200);
+        $radiusIds = collect($radiusResponse->json('data'))->pluck('id')->all();
+        $this->assertContains($nearBooking->id, $radiusIds);
+        $this->assertNotContains($farBooking->id, $radiusIds);
+    }
+
+    public function test_technician_can_fetch_completed_orders_including_emergencies(): void
+    {
+        Sanctum::actingAs($this->technician);
+
+        // 1. Create a completed booking
+        $completedBookingStatusId = BookingStatus::query()->firstOrCreate(
+            ['code' => BookingStatusCode::Completed->value]
+        )->id;
+
+        $completedBooking = Booking::query()->create([
+            'resident_id' => $this->resident->id,
+            'service_id' => $this->service->id,
+            'sub_service_id' => $this->subService->id,
+            'home_id' => $this->booking->home_id,
+            'resident_home_id' => $this->booking->resident_home_id,
+            'booking_status_id' => $completedBookingStatusId,
+            'technician_id' => $this->technician->id,
+            'total_amount' => 350,
+            'scheduled_at' => now()->toDateString(),
+        ]);
+
+        // 2. Create a resolved emergency
+        $type = EmergencyType::query()->firstOrCreate(['code' => 'water_leak', 'is_active' => true]);
+        $type->translations()->updateOrCreate(['locale' => 'ar'], ['name' => 'تسريب مياه']);
+
+        $resolvedStatusId = EmergencyRequestStatus::query()->firstOrCreate(
+            ['code' => EmergencyStatusCode::Resolved->value]
+        )->id;
+
+        $resolvedEmergency = EmergencyRequest::query()->create([
+            'resident_id' => $this->resident->id,
+            'resident_home_id' => $this->booking->resident_home_id,
+            'home_id' => $this->booking->home_id,
+            'emergency_type_id' => $type->id,
+            'status_id' => $resolvedStatusId,
+            'handled_by' => $this->technician->id,
+            'reference' => 'RD-EM-9999',
+            'contact_phone' => '0559998877',
+            'requested_at' => now()->subHours(2),
+        ]);
+
+        // 3. Query completed orders with include_emergencies=1
+        $response = $this->getJson('/api/v1/technician/orders?tab=completed&include_emergencies=1');
+        $response->assertStatus(200)
+            ->assertJsonPath('status', true);
+
+        $items = $response->json('data');
+        $this->assertNotEmpty($items);
+
+        $orderTypes = collect($items)->pluck('order_type')->all();
+        $this->assertContains('booking', $orderTypes);
+        $this->assertContains('emergency', $orderTypes);
+
+        $bookingItem = collect($items)->firstWhere('order_type', 'booking');
+        $this->assertSame($completedBooking->id, $bookingItem['id']);
+        $this->assertSame(true, $bookingItem['is_completed']);
+        $this->assertNotNull($bookingItem['title']);
+
+        $emergencyItem = collect($items)->firstWhere('order_type', 'emergency');
+        $this->assertSame($resolvedEmergency->id, $emergencyItem['id']);
+        $this->assertSame(true, $emergencyItem['is_completed']);
+        $this->assertSame('تسريب مياه', $emergencyItem['title']);
+
+        // 4. Verify with type=all parameter
+        $typeAllResponse = $this->getJson('/api/v1/technician/orders?status=completed&type=all');
+        $typeAllResponse->assertStatus(200);
+        $typeAllTypes = collect($typeAllResponse->json('data'))->pluck('order_type')->all();
+        $this->assertContains('booking', $typeAllTypes);
+        $this->assertContains('emergency', $typeAllTypes);
     }
 }

@@ -108,8 +108,13 @@ class ApiTechnicianEmergencyService
             $query->whereHas('status', fn ($q) => $q->where('code', $input['status_code']));
         }
 
+        if (!empty($input['status']) && empty($input['status_code'])) {
+            $query->whereHas('status', fn ($q) => $q->where('code', $input['status']));
+        }
+
         $tab = $input['tab'] ?? null;
         $scope = $input['scope'] ?? null;
+        $statusParam = $input['status'] ?? ($input['status_code'] ?? null);
 
         $isAcceptedAndStarted = !empty($input['accepted_and_started'])
             || !empty($input['ongoing'])
@@ -121,7 +126,8 @@ class ApiTechnicianEmergencyService
         $isPendingOnly = !empty($input['pending'])
             || !empty($input['available'])
             || in_array($tab, ['pending', 'available', 'new'], true)
-            || in_array($scope, ['pending', 'available', 'new'], true);
+            || in_array($scope, ['pending', 'available', 'new'], true)
+            || ($statusParam === EmergencyStatusCode::Received->value);
 
         $isDelegateAccepted = !empty($input['delegate_accepted'])
             || !empty($input['is_delegate_accepted'])
@@ -129,11 +135,20 @@ class ApiTechnicianEmergencyService
             || !empty($input['accepted'])
             || !empty($input['only_accepted'])
             || in_array($tab, ['delegate_accepted', 'accepted_by_delegate', 'accepted'], true)
-            || in_array($scope, ['delegate_accepted', 'accepted_by_delegate', 'accepted'], true);
+            || in_array($scope, ['delegate_accepted', 'accepted_by_delegate', 'accepted'], true)
+            || in_array($statusParam, [EmergencyStatusCode::DelegateAccepted->value], true);
 
-        if (in_array($tab, ['completed', 'resolved'], true) || in_array($scope, ['completed', 'resolved'], true)) {
+        $isCompleted = !empty($input['completed'])
+            || !empty($input['is_completed'])
+            || !empty($input['resolved'])
+            || !empty($input['is_resolved'])
+            || in_array($tab, ['completed', 'resolved', 'done'], true)
+            || in_array($scope, ['completed', 'resolved', 'done'], true)
+            || in_array($statusParam, ['completed', 'resolved'], true);
+
+        if ($isCompleted) {
             $query->whereHas('status', fn ($q) => $q->where('code', EmergencyStatusCode::Resolved->value));
-        } elseif ($tab === 'all' || $scope === 'all') {
+        } elseif ($tab === 'all' || $scope === 'all' || $statusParam === 'all') {
             // كل البلاغات
         } elseif ($isPendingOnly) {
             // بلاغات الطوارئ المتاحة المسندة بانتظار قبول الفني
@@ -156,7 +171,7 @@ class ApiTechnicianEmergencyService
             ]));
         } else {
             // الافتراضي للبلاغات النشطة واستبعاد المعالجة والملغية
-            if (empty($input['status_id']) && empty($input['status_code'])) {
+            if (empty($input['status_id']) && empty($input['status_code']) && empty($input['status'])) {
                 $query->whereHas('status', fn ($q) => $q->whereIn('code', [
                     EmergencyStatusCode::Received->value,
                     EmergencyStatusCode::Assigned->value,
@@ -176,15 +191,54 @@ class ApiTechnicianEmergencyService
             $today = \Illuminate\Support\Carbon::today()->toDateString();
             $query->where(function ($q) use ($today) {
                 $q->whereDate('requested_at', $today)
+                  ->orWhereDate('updated_at', $today)
                   ->orWhereDate('created_at', $today);
             });
         }
 
+        // فلترة وترتيب بحسب الأقرب لموقع الفني (lat, long)
+        $hasLat = isset($input['lat']) || isset($input['latitude']);
+        $hasLng = isset($input['long']) || isset($input['lng']) || isset($input['longitude']);
+
+        $techLat = null;
+        $techLng = null;
+
+        if ($hasLat && $hasLng) {
+            $techLat = (float) ($input['lat'] ?? $input['latitude']);
+            $techLng = (float) ($input['long'] ?? $input['lng'] ?? $input['longitude']);
+
+            $query->leftJoin('homes', 'emergency_requests.home_id', '=', 'homes.id');
+
+            // معادلة Haversine لحساب المسافة الجغرافية بالكيلومتر
+            $haversine = "(6371 * acos(least(1.0, greatest(-1.0, 
+                cos(radians({$techLat})) * cos(radians(homes.latitude)) * cos(radians(homes.longitude) - radians({$techLng})) + 
+                sin(radians({$techLat})) * sin(radians(homes.latitude))
+            ))))";
+
+            $query->select('emergency_requests.*')
+                  ->selectRaw("round({$haversine}, 2) AS distance_km");
+
+            // فلترة بنصف قطر بالكيلومتر إذا تم تمريره (radius أو max_distance)
+            if (!empty($input['radius']) || !empty($input['max_distance'])) {
+                $radius = (float) ($input['radius'] ?? $input['max_distance']);
+                $query->whereRaw("{$haversine} <= {$radius}");
+            }
+
+            // ترتيب بالأقرب أولاً لموقع الفني
+            $query->orderByRaw("CASE WHEN homes.latitude IS NULL OR homes.longitude IS NULL THEN 1 ELSE 0 END ASC")
+                  ->orderByRaw("{$haversine} ASC")
+                  ->orderByDesc('emergency_requests.id');
+        } else {
+            $query->latest('emergency_requests.id');
+        }
+
         $perPage = max(1, min((int) ($input['per_page'] ?? 15), 50));
-        $page = $query->latest('id')->paginate($perPage);
+        $page = $query->paginate($perPage);
         $locale = app()->getLocale();
 
-        $items = $page->getCollection()->map(fn (EmergencyRequest $request) => $this->formatEmergency($request, $locale))->values();
+        $items = $page->getCollection()->map(
+            fn (EmergencyRequest $request) => $this->formatEmergency($request, $locale, false, $techLat, $techLng)
+        )->values();
 
         return [
             'status' => true,
@@ -812,10 +866,26 @@ class ApiTechnicianEmergencyService
      * @param EmergencyRequest $request
      * @param string|null $locale
      * @param bool $detailed
+     * @param float|null $techLat
+     * @param float|null $techLng
      * @return array<string, mixed>
      */
-    private function formatEmergency(EmergencyRequest $request, ?string $locale = null, bool $detailed = false): array
-    {
+    /**
+     * تشكيل كائن طلب الطوارئ للعرض في الـ API.
+     * @param EmergencyRequest $request
+     * @param string|null $locale
+     * @param bool $detailed
+     * @param float|null $techLat
+     * @param float|null $techLng
+     * @return array<string, mixed>
+     */
+    public function formatEmergency(
+        EmergencyRequest $request,
+        ?string $locale = null,
+        bool $detailed = false,
+        ?float $techLat = null,
+        ?float $techLng = null
+    ): array {
         $locale = $locale ?: app()->getLocale();
         $code = $request->status?->code ?? 'received';
         $statusName = $request->status?->translations->firstWhere('locale', $locale)?->name ?? $code;
@@ -823,6 +893,22 @@ class ApiTechnicianEmergencyService
         $resident = $request->resident;
         $home = $request->home;
         $residentHome = $request->residentHome;
+
+        $distanceKm = null;
+        if (isset($request->distance_km) && $request->distance_km !== null) {
+            $distanceKm = round((float) $request->distance_km, 2);
+        } elseif ($home && $home->latitude !== null && $home->longitude !== null && $techLat !== null && $techLng !== null) {
+            $distanceKm = $this->calculateDistance($techLat, $techLng, (float) $home->latitude, (float) $home->longitude);
+        }
+
+        $distanceText = null;
+        if ($distanceKm !== null) {
+            if ($locale === 'ar') {
+                $distanceText = $distanceKm < 1 ? round($distanceKm * 1000) . ' م' : $distanceKm . ' كم';
+            } else {
+                $distanceText = $distanceKm < 1 ? round($distanceKm * 1000) . ' m' : $distanceKm . ' km';
+            }
+        }
 
         $isInProgress = in_array($code, [
             EmergencyStatusCode::Assigned->value,
@@ -848,6 +934,8 @@ class ApiTechnicianEmergencyService
 
         $result = [
             'id' => $request->id,
+            'order_type' => 'emergency',
+            'order_number' => $request->reference ?: ('EM-' . $request->id),
             'reference' => $request->reference,
             'title' => $typeName,
             'type_code' => $request->emergencyType?->code,
@@ -864,18 +952,28 @@ class ApiTechnicianEmergencyService
             'home' => $home ? [
                 'id' => $home->id,
                 'name' => $home->name,
+                'address' => $home->address,
+                'district' => $home->district,
+                'latitude' => $home->latitude !== null ? (float) $home->latitude : null,
+                'longitude' => $home->longitude !== null ? (float) $home->longitude : null,
                 'unit_label' => $residentHome?->unit_label,
                 'floor_number' => $residentHome?->floor_number,
                 'city_name' => $home->city?->translations->firstWhere('locale', $locale)?->name ?? $home->city?->code,
             ] : null,
+            'distance_km' => $distanceKm,
+            'distance_text' => $distanceText,
             'contact_phone' => $request->contact_phone ?: $resident?->phone,
             'client_name' => $resident?->name,
             'description' => $request->description,
             'last_update' => $lastUpdateString,
             'is_accepted' => in_array($code, [EmergencyStatusCode::DelegateAccepted->value, EmergencyStatusCode::Assigned->value], true),
             'is_started' => $code === EmergencyStatusCode::OnTheWay->value,
+            'is_completed' => $code === EmergencyStatusCode::Resolved->value,
             'can_update' => $code !== EmergencyStatusCode::Resolved->value,
             'can_resolve' => $code !== EmergencyStatusCode::Resolved->value,
+            'created_at' => $request->created_at?->toIso8601String(),
+            'updated_at' => $request->updated_at?->toIso8601String(),
+            'completed_at' => ($code === EmergencyStatusCode::Resolved->value) ? $request->updated_at?->toIso8601String() : null,
         ];
 
         if ($detailed) {
@@ -983,6 +1081,21 @@ class ApiTechnicianEmergencyService
                 $actor?->id
             );
         }
+    }
+
+    /**
+     * حساب المسافة بالكيلومتر بين نقطتين جغرافيتين بصيغة Haversine.
+     */
+    private function calculateDistance(float $lat1, float $lon1, float $lat2, float $lon2): float
+    {
+        $earthRadius = 6371; // km
+        $dLat = deg2rad($lat2 - $lat1);
+        $dLon = deg2rad($lon2 - $lon1);
+        $a = sin($dLat / 2) * sin($dLat / 2) +
+             cos(deg2rad($lat1)) * cos(deg2rad($lat2)) *
+             sin($dLon / 2) * sin($dLon / 2);
+        $c = 2 * atan2(sqrt(max(0, $a)), sqrt(max(0, 1 - $a)));
+        return round($earthRadius * $c, 2);
     }
 
     /**

@@ -12,7 +12,13 @@ class ApiTechnicianOrderIndexRequest extends TechnicianRequest
     {
         return [
             'status_id' => ['nullable', 'integer'],
+            'status' => ['nullable', 'string', 'max:50'],
             'status_code' => ['nullable', 'string', 'max:50'],
+            'completed' => ['nullable'],
+            'is_completed' => ['nullable'],
+            'include_emergencies' => ['nullable'],
+            'with_emergencies' => ['nullable'],
+            'type' => ['nullable', 'string', 'max:50'],
             'tab' => ['nullable', 'string', Rule::in([
                 'active', 'completed', 'all', 'today', 'home',
                 'tasks', 'my_tasks', 'ongoing', 'accepted_and_started',
@@ -42,6 +48,15 @@ class ApiTechnicianOrderIndexRequest extends TechnicianRequest
             'accepted' => ['nullable'],
             'only_accepted' => ['nullable'],
             'date' => ['nullable', 'date_format:Y-m-d'],
+            'lat' => ['nullable', 'numeric', 'between:-90,90'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'long' => ['nullable', 'numeric', 'between:-180,180'],
+            'lng' => ['nullable', 'numeric', 'between:-180,180'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'radius' => ['nullable', 'numeric', 'min:0'],
+            'max_distance' => ['nullable', 'numeric', 'min:0'],
+            'nearest' => ['nullable'],
+            'sort_by' => ['nullable', 'string', 'max:50'],
             'per_page' => ['sometimes', 'integer', 'between:1,50'],
             'page' => ['sometimes', 'integer', 'min:1'],
         ];
