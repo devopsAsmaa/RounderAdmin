@@ -314,6 +314,151 @@ class TechnicianApiTest extends TestCase
             ->assertJsonPath('data.client.name', $this->resident->name);
     }
 
+    public function test_technician_default_orders_list_excludes_completed_and_supports_today_and_home_flags(): void
+    {
+        Sanctum::actingAs($this->technician);
+
+        $completedStatusId = BookingStatus::query()->where('code', BookingStatusCode::Completed->value)->value('id');
+
+        // Create a completed booking for this technician
+        $completedBooking = Booking::query()->create([
+            'resident_id' => $this->resident->id,
+            'service_id' => $this->service->id,
+            'sub_service_id' => $this->subService->id,
+            'home_id' => $this->booking->home_id,
+            'resident_home_id' => $this->booking->resident_home_id,
+            'booking_status_id' => $completedStatusId,
+            'technician_id' => $this->technician->id,
+            'total_amount' => 150,
+            'scheduled_at' => now()->toDateString(),
+        ]);
+
+        // 1. Default request without tab (like mobile app home screen: /api/v1/technician/orders?per_page=15&page=1)
+        $defaultResponse = $this->getJson('/api/v1/technician/orders?per_page=15&page=1');
+        $defaultResponse->assertStatus(200);
+        $ids = collect($defaultResponse->json('data'))->pluck('id')->all();
+        $this->assertContains($this->booking->id, $ids);
+        $this->assertNotContains($completedBooking->id, $ids);
+
+        // 2. tab=completed returns the completed booking
+        $completedResponse = $this->getJson('/api/v1/technician/orders?tab=completed');
+        $completedResponse->assertStatus(200);
+        $completedIds = collect($completedResponse->json('data'))->pluck('id')->all();
+        $this->assertContains($completedBooking->id, $completedIds);
+
+        // 3. tab=all returns both
+        $allResponse = $this->getJson('/api/v1/technician/orders?tab=all');
+        $allResponse->assertStatus(200);
+        $allIds = collect($allResponse->json('data'))->pluck('id')->all();
+        $this->assertContains($this->booking->id, $allIds);
+        $this->assertContains($completedBooking->id, $allIds);
+
+        // 4. today=1 flag returns active orders scheduled today
+        $this->booking->update(['scheduled_at' => now()->toDateString()]);
+        $todayResponse = $this->getJson('/api/v1/technician/orders?today=1');
+        $todayResponse->assertStatus(200);
+        $todayIds = collect($todayResponse->json('data'))->pluck('id')->all();
+        $this->assertContains($this->booking->id, $todayIds);
+        $this->assertNotContains($completedBooking->id, $todayIds);
+
+        // 5. scope=home returns active orders for home screen
+        $homeResponse = $this->getJson('/api/v1/technician/orders?scope=home');
+        $homeResponse->assertStatus(200);
+        $homeIds = collect($homeResponse->json('data'))->pluck('id')->all();
+        $this->assertContains($this->booking->id, $homeIds);
+        $this->assertNotContains($completedBooking->id, $homeIds);
+
+        // 6. accepted_and_started flag filters only accepted and in_progress orders (excludes pending and completed)
+        $pendingStatusId = BookingStatus::query()->where('code', BookingStatusCode::Pending->value)->value('id');
+        $confirmedStatusId = BookingStatus::query()->where('code', BookingStatusCode::Confirmed->value)->value('id');
+        $inProgressStatusId = BookingStatus::query()->where('code', BookingStatusCode::InProgress->value)->value('id');
+
+        $this->booking->update(['booking_status_id' => $pendingStatusId, 'scheduled_at' => now()->toDateString()]);
+
+        $acceptedBooking = Booking::query()->create([
+            'resident_id' => $this->resident->id,
+            'service_id' => $this->service->id,
+            'sub_service_id' => $this->subService->id,
+            'home_id' => $this->booking->home_id,
+            'resident_home_id' => $this->booking->resident_home_id,
+            'booking_status_id' => $confirmedStatusId,
+            'technician_id' => $this->technician->id,
+            'total_amount' => 180,
+            'scheduled_at' => now()->toDateString(),
+        ]);
+
+        $startedBooking = Booking::query()->create([
+            'resident_id' => $this->resident->id,
+            'service_id' => $this->service->id,
+            'sub_service_id' => $this->subService->id,
+            'home_id' => $this->booking->home_id,
+            'resident_home_id' => $this->booking->resident_home_id,
+            'booking_status_id' => $inProgressStatusId,
+            'technician_id' => $this->technician->id,
+            'total_amount' => 200,
+            'scheduled_at' => now()->toDateString(),
+        ]);
+
+        $futureStartedBooking = Booking::query()->create([
+            'resident_id' => $this->resident->id,
+            'service_id' => $this->service->id,
+            'sub_service_id' => $this->subService->id,
+            'home_id' => $this->booking->home_id,
+            'resident_home_id' => $this->booking->resident_home_id,
+            'booking_status_id' => $inProgressStatusId,
+            'technician_id' => $this->technician->id,
+            'total_amount' => 220,
+            'scheduled_at' => now()->addDays(5)->toDateString(),
+        ]);
+
+        // When filtering accepted_and_started: returns acceptedBooking, startedBooking, futureStartedBooking (excludes pending & completed)
+        $tasksResponse = $this->getJson('/api/v1/technician/orders?accepted_and_started=1');
+        $tasksResponse->assertStatus(200);
+        $taskIds = collect($tasksResponse->json('data'))->pluck('id')->all();
+        $this->assertContains($acceptedBooking->id, $taskIds);
+        $this->assertContains($startedBooking->id, $taskIds);
+        $this->assertContains($futureStartedBooking->id, $taskIds);
+        $this->assertNotContains($this->booking->id, $taskIds);
+        $this->assertNotContains($completedBooking->id, $taskIds);
+
+        // Combined with today=1: returns only today's accepted and started orders!
+        $todayTasksResponse = $this->getJson('/api/v1/technician/orders?accepted_and_started=1&today=1');
+        $todayTasksResponse->assertStatus(200);
+        $todayTaskIds = collect($todayTasksResponse->json('data'))->pluck('id')->all();
+        $this->assertContains($acceptedBooking->id, $todayTaskIds);
+        $this->assertContains($startedBooking->id, $todayTaskIds);
+        $this->assertNotContains($futureStartedBooking->id, $todayTaskIds);
+        $this->assertNotContains($this->booking->id, $todayTaskIds);
+        $this->assertNotContains($completedBooking->id, $todayTaskIds);
+
+        // 7. tab=available / tab=pending returns ONLY pending/available orders (for available orders screen)
+        $availableResponse = $this->getJson('/api/v1/technician/orders?tab=available');
+        $availableResponse->assertStatus(200);
+        $availableIds = collect($availableResponse->json('data'))->pluck('id')->all();
+        $this->assertContains($this->booking->id, $availableIds);
+        $this->assertNotContains($acceptedBooking->id, $availableIds);
+        $this->assertNotContains($startedBooking->id, $availableIds);
+        $this->assertNotContains($completedBooking->id, $availableIds);
+
+        // 8. delegate_accepted=1 returns ONLY accepted orders by delegate (excludes pending, started, completed)
+        $delegateAcceptedResponse = $this->getJson('/api/v1/technician/orders?delegate_accepted=1');
+        $delegateAcceptedResponse->assertStatus(200);
+        $delegateAcceptedIds = collect($delegateAcceptedResponse->json('data'))->pluck('id')->all();
+        $this->assertContains($acceptedBooking->id, $delegateAcceptedIds);
+        $this->assertNotContains($this->booking->id, $delegateAcceptedIds);
+        $this->assertNotContains($startedBooking->id, $delegateAcceptedIds);
+        $this->assertNotContains($completedBooking->id, $delegateAcceptedIds);
+
+        // 9. delegate_accepted=1&today=1 returns only today's delegate accepted orders
+        $todayDelegateAcceptedResponse = $this->getJson('/api/v1/technician/orders?delegate_accepted=1&today=1');
+        $todayDelegateAcceptedResponse->assertStatus(200);
+        $todayDelegateAcceptedIds = collect($todayDelegateAcceptedResponse->json('data'))->pluck('id')->all();
+        $this->assertContains($acceptedBooking->id, $todayDelegateAcceptedIds);
+        $this->assertNotContains($this->booking->id, $todayDelegateAcceptedIds);
+        $this->assertNotContains($startedBooking->id, $todayDelegateAcceptedIds);
+        $this->assertNotContains($futureStartedBooking->id, $todayDelegateAcceptedIds);
+    }
+
     public function test_technician_can_send_otp_to_client(): void
     {
         Sanctum::actingAs($this->technician);

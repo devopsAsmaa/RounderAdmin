@@ -90,15 +90,89 @@ class ApiTechnicianBookingService
         }
 
         $tab = $input['tab'] ?? null;
-        if ($tab === 'active') {
+        $scope = $input['scope'] ?? null;
+
+        $isAcceptedAndStarted = !empty($input['accepted_and_started'])
+            || !empty($input['ongoing'])
+            || !empty($input['tasks'])
+            || !empty($input['my_tasks'])
+            || in_array($tab, ['tasks', 'my_tasks', 'ongoing', 'accepted_and_started'], true)
+            || in_array($scope, ['tasks', 'my_tasks', 'ongoing', 'accepted_and_started'], true);
+
+        $isOnlyStarted = !empty($input['started']) || !empty($input['only_started']) || ($tab === 'started');
+        $isDelegateAccepted = !empty($input['delegate_accepted'])
+            || !empty($input['is_delegate_accepted'])
+            || !empty($input['accepted_by_delegate'])
+            || !empty($input['accepted'])
+            || !empty($input['only_accepted'])
+            || in_array($tab, ['delegate_accepted', 'accepted_by_delegate', 'accepted'], true)
+            || in_array($scope, ['delegate_accepted', 'accepted_by_delegate', 'accepted'], true);
+
+        $isPendingOnly = !empty($input['pending'])
+            || !empty($input['available'])
+            || in_array($tab, ['pending', 'available', 'new'], true)
+            || in_array($scope, ['pending', 'available', 'new'], true);
+
+        // 1. فلترة الحالات
+        if ($tab === 'completed' || $scope === 'completed') {
+            $query->whereHas('status', fn ($q) => $q->where('code', BookingStatusCode::Completed->value));
+        } elseif ($tab === 'all' || $scope === 'all') {
+            // استعراض جميع الحالات دون استثناء
+        } elseif ($isPendingOnly) {
+            // الطلبات المتاحة والمعلقة فقط بانتظار قبول أو اعتذار الفني (شاشة الطلبات المتاحة)
+            $query->whereHas('status', fn ($q) => $q->where('code', BookingStatusCode::Pending->value));
+        } elseif ($isDelegateAccepted) {
+            // فلاج الطلبات المقبولة من قبل المندوب فقط (بانتظار البدء)
             $query->whereHas('status', fn ($q) => $q->whereIn('code', [
-                BookingStatusCode::Pending->value,
+                BookingStatusCode::DelegateAccepted->value,
+                BookingStatusCode::Confirmed->value,
+            ]));
+        } elseif ($isOnlyStarted) {
+            $query->whereHas('status', fn ($q) => $q->where('code', BookingStatusCode::InProgress->value));
+        } elseif ($isAcceptedAndStarted) {
+            // فلاج الطلبات المقبولة والتي تم البدء فيها فقط من قبل الفني (يستثني pending المعلقة ويستثني المكتملة)
+            $query->whereHas('status', fn ($q) => $q->whereIn('code', [
                 BookingStatusCode::Confirmed->value,
                 BookingStatusCode::DelegateAccepted->value,
                 BookingStatusCode::InProgress->value,
             ]));
-        } elseif ($tab === 'completed') {
-            $query->whereHas('status', fn ($q) => $q->where('code', BookingStatusCode::Completed->value));
+        } else {
+            // الافتراضي للشاشة الرئيسية والطلبات المتاحة (active / home / today أو بدون تحديد تبويب)
+            if (empty($input['status_id']) && empty($input['status_code'])) {
+                $query->whereHas('status', fn ($q) => $q->whereIn('code', [
+                    BookingStatusCode::Pending->value,
+                    BookingStatusCode::Confirmed->value,
+                    BookingStatusCode::DelegateAccepted->value,
+                    BookingStatusCode::InProgress->value,
+                ]));
+            }
+        }
+
+        // 2. فلترة طلبات اليوم (الشاشة الرئيسية / فلاج اليوم)
+        $filterToday = !empty($input['today'])
+            || !empty($input['is_today'])
+            || in_array($tab, ['today', 'home'], true)
+            || in_array($scope, ['today', 'home'], true);
+
+        if ($filterToday) {
+            $today = \Illuminate\Support\Carbon::today()->toDateString();
+            $query->where(function ($q) use ($today) {
+                $q->whereDate('scheduled_at', $today)
+                  ->orWhere(function ($sub) use ($today) {
+                      $sub->whereNull('scheduled_at')->whereDate('created_at', $today);
+                  });
+            });
+        }
+
+        // 3. فلترة بتاريخ محدد
+        if (!empty($input['date'])) {
+            $targetDate = \Illuminate\Support\Carbon::parse($input['date'])->toDateString();
+            $query->where(function ($q) use ($targetDate) {
+                $q->whereDate('scheduled_at', $targetDate)
+                  ->orWhere(function ($sub) use ($targetDate) {
+                      $sub->whereNull('scheduled_at')->whereDate('created_at', $targetDate);
+                  });
+            });
         }
 
         $perPage = max(1, min((int) ($input['per_page'] ?? 15), 50));
@@ -741,6 +815,8 @@ class ApiTechnicianBookingService
             'can_accept' => in_array($code, [BookingStatusCode::Pending->value, BookingStatusCode::Confirmed->value, BookingStatusCode::DelegateRejected->value], true) && $booking->technician_id,
             'can_start' => in_array($code, [BookingStatusCode::Pending->value, BookingStatusCode::Confirmed->value, BookingStatusCode::DelegateAccepted->value], true),
             'can_confirm' => in_array($code, [BookingStatusCode::Confirmed->value, BookingStatusCode::DelegateAccepted->value, BookingStatusCode::InProgress->value], true),
+            'is_accepted' => in_array($code, [BookingStatusCode::DelegateAccepted->value, BookingStatusCode::Confirmed->value], true),
+            'is_started' => $code === BookingStatusCode::InProgress->value,
             'has_before_image' => $beforeMedia->isNotEmpty(),
             'has_after_image' => $afterMedia->isNotEmpty(),
             'before_images' => $beforeMedia->map(fn ($m) => [

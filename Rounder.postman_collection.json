@@ -2224,6 +2224,254 @@
                     "response": []
                 },
                 {
+                    "name": "GET /technician/orders (Today / Home Screen)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/v1/technician/orders?today=1&per_page=15",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "v1",
+                                "technician",
+                                "orders"
+                            ],
+                            "query": [
+                                {
+                                    "key": "today",
+                                    "value": "1"
+                                },
+                                {
+                                    "key": "per_page",
+                                    "value": "15"
+                                }
+                            ]
+                        },
+                        "description": "استعراض طلبات اليوم فقط المخصصة للشاشة الرئيسية في تطبيق الفني."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "GET /technician/orders (Available Orders / Pending)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/v1/technician/orders?tab=available&per_page=15",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "v1",
+                                "technician",
+                                "orders"
+                            ],
+                            "query": [
+                                {
+                                    "key": "tab",
+                                    "value": "available"
+                                },
+                                {
+                                    "key": "per_page",
+                                    "value": "15"
+                                }
+                            ]
+                        },
+                        "description": "استعراض الطلبات المتاحة فقط (المعلقة بانتظار قبول أو اعتذار الفني) لشاشة الطلبات المتاحة."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "GET /technician/orders (Tasks / Accepted & Started - Today)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/v1/technician/orders?accepted_and_started=1&today=1&per_page=15",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "v1",
+                                "technician",
+                                "orders"
+                            ],
+                            "query": [
+                                {
+                                    "key": "accepted_and_started",
+                                    "value": "1"
+                                },
+                                {
+                                    "key": "today",
+                                    "value": "1"
+                                },
+                                {
+                                    "key": "per_page",
+                                    "value": "15"
+                                }
+                            ]
+                        },
+                        "description": "فلترة المهام المقبولة والتي بدأ فيها الفني لتاريخ اليوم فقط (شاشة المهام اليومية - تستثني pending المعلقة وتستثني completed المكتملة)."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "GET /technician/orders (Delegate Accepted Orders)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/v1/technician/orders?delegate_accepted=1&per_page=15",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "v1",
+                                "technician",
+                                "orders"
+                            ],
+                            "query": [
+                                {
+                                    "key": "delegate_accepted",
+                                    "value": "1"
+                                },
+                                {
+                                    "key": "per_page",
+                                    "value": "15"
+                                }
+                            ]
+                        },
+                        "description": "فلترة الطلبات المقبولة من قبل المندوب فقط (delegate_accepted و confirmed) قبل البدء في تنفيذها."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "GET /technician/orders (Delegate Accepted Orders - Today)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/v1/technician/orders?delegate_accepted=1&today=1&per_page=15",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "v1",
+                                "technician",
+                                "orders"
+                            ],
+                            "query": [
+                                {
+                                    "key": "delegate_accepted",
+                                    "value": "1"
+                                },
+                                {
+                                    "key": "today",
+                                    "value": "1"
+                                },
+                                {
+                                    "key": "per_page",
+                                    "value": "15"
+                                }
+                            ]
+                        },
+                        "description": "فلترة الطلبات المقبولة من قبل المندوب والمجدولة لتاريخ اليوم فقط."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "GET /technician/orders (Tasks / Ongoing Tasks)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/v1/technician/orders?tab=tasks&per_page=15",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "v1",
+                                "technician",
+                                "orders"
+                            ],
+                            "query": [
+                                {
+                                    "key": "tab",
+                                    "value": "tasks"
+                                },
+                                {
+                                    "key": "per_page",
+                                    "value": "15"
+                                }
+                            ]
+                        },
+                        "description": "استعراض كافة المهام المقبولة والتي قيد التنفيذ للفني (تبويب المهام)."
+                    },
+                    "response": []
+                },
+                {
                     "name": "GET /technician/orders/:bookingId",
                     "request": {
                         "method": "GET",

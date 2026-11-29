@@ -109,15 +109,75 @@ class ApiTechnicianEmergencyService
         }
 
         $tab = $input['tab'] ?? null;
-        if (in_array($tab, ['active', 'in_progress'], true)) {
+        $scope = $input['scope'] ?? null;
+
+        $isAcceptedAndStarted = !empty($input['accepted_and_started'])
+            || !empty($input['ongoing'])
+            || !empty($input['tasks'])
+            || !empty($input['my_tasks'])
+            || in_array($tab, ['tasks', 'my_tasks', 'ongoing', 'accepted_and_started'], true)
+            || in_array($scope, ['tasks', 'my_tasks', 'ongoing', 'accepted_and_started'], true);
+
+        $isPendingOnly = !empty($input['pending'])
+            || !empty($input['available'])
+            || in_array($tab, ['pending', 'available', 'new'], true)
+            || in_array($scope, ['pending', 'available', 'new'], true);
+
+        $isDelegateAccepted = !empty($input['delegate_accepted'])
+            || !empty($input['is_delegate_accepted'])
+            || !empty($input['accepted_by_delegate'])
+            || !empty($input['accepted'])
+            || !empty($input['only_accepted'])
+            || in_array($tab, ['delegate_accepted', 'accepted_by_delegate', 'accepted'], true)
+            || in_array($scope, ['delegate_accepted', 'accepted_by_delegate', 'accepted'], true);
+
+        if (in_array($tab, ['completed', 'resolved'], true) || in_array($scope, ['completed', 'resolved'], true)) {
+            $query->whereHas('status', fn ($q) => $q->where('code', EmergencyStatusCode::Resolved->value));
+        } elseif ($tab === 'all' || $scope === 'all') {
+            // كل البلاغات
+        } elseif ($isPendingOnly) {
+            // بلاغات الطوارئ المتاحة المسندة بانتظار قبول الفني
             $query->whereHas('status', fn ($q) => $q->whereIn('code', [
                 EmergencyStatusCode::Received->value,
+                EmergencyStatusCode::Assigned->value,
+            ]));
+        } elseif ($isDelegateAccepted) {
+            // بلاغات الطوارئ المقبولة من قبل المندوب فقط (بانتظار مباشرة العمل)
+            $query->whereHas('status', fn ($q) => $q->whereIn('code', [
+                EmergencyStatusCode::DelegateAccepted->value,
+                EmergencyStatusCode::Assigned->value,
+            ]));
+        } elseif ($isAcceptedAndStarted) {
+            // البلاغات المقبولة والتي تم البدء في مباشرتها فقط من قبل الفني (تستثني received وتستثني resolved)
+            $query->whereHas('status', fn ($q) => $q->whereIn('code', [
                 EmergencyStatusCode::Assigned->value,
                 EmergencyStatusCode::DelegateAccepted->value,
                 EmergencyStatusCode::OnTheWay->value,
             ]));
-        } elseif (in_array($tab, ['completed', 'resolved'], true)) {
-            $query->whereHas('status', fn ($q) => $q->where('code', EmergencyStatusCode::Resolved->value));
+        } else {
+            // الافتراضي للبلاغات النشطة واستبعاد المعالجة والملغية
+            if (empty($input['status_id']) && empty($input['status_code'])) {
+                $query->whereHas('status', fn ($q) => $q->whereIn('code', [
+                    EmergencyStatusCode::Received->value,
+                    EmergencyStatusCode::Assigned->value,
+                    EmergencyStatusCode::DelegateAccepted->value,
+                    EmergencyStatusCode::OnTheWay->value,
+                ]));
+            }
+        }
+
+        // فلترة بلاغات اليوم (الشاشة الرئيسية / فلاج اليوم)
+        $filterToday = !empty($input['today'])
+            || !empty($input['is_today'])
+            || in_array($tab, ['today', 'home'], true)
+            || in_array($scope, ['today', 'home'], true);
+
+        if ($filterToday) {
+            $today = \Illuminate\Support\Carbon::today()->toDateString();
+            $query->where(function ($q) use ($today) {
+                $q->whereDate('requested_at', $today)
+                  ->orWhereDate('created_at', $today);
+            });
         }
 
         $perPage = max(1, min((int) ($input['per_page'] ?? 15), 50));
@@ -812,6 +872,8 @@ class ApiTechnicianEmergencyService
             'client_name' => $resident?->name,
             'description' => $request->description,
             'last_update' => $lastUpdateString,
+            'is_accepted' => in_array($code, [EmergencyStatusCode::DelegateAccepted->value, EmergencyStatusCode::Assigned->value], true),
+            'is_started' => $code === EmergencyStatusCode::OnTheWay->value,
             'can_update' => $code !== EmergencyStatusCode::Resolved->value,
             'can_resolve' => $code !== EmergencyStatusCode::Resolved->value,
         ];
