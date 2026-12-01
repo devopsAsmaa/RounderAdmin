@@ -16,6 +16,12 @@
                 <i class="fa-solid fa-triangle-exclamation me-1 text-danger"></i>
                 {{ __('Total requests') }}: <strong class="text-dark">{{ $requests->total() }}</strong>
             </span>
+            @adminCan('admin.emergency-types.index')
+            <a class="btn btn-outline-secondary d-inline-flex align-items-center gap-2" href="{{ route('admin.emergency-types.index') }}" style="border-radius: 10px;">
+                <i class="fa-solid fa-bolt text-danger"></i>
+                <span>{{ __('Emergency types') }}</span>
+            </a>
+            @endadminCan
             @adminCan('admin.emergencies.create')
             <a class="btn btn-brand d-inline-flex align-items-center gap-2 shadow-sm" href="{{ route('admin.emergencies.create') }}" style="border-radius: 10px;">
                 <i class="fa-solid fa-plus"></i>

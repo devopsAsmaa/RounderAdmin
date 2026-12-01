@@ -430,7 +430,7 @@ a.kpi-card:hover .kpi-icon{background:var(--orange);color:#fff;transform:scale(1
     $currentUser = auth()->user();
 
     $isServicesActive = request()->routeIs('admin.service-categories.*') || request()->routeIs('admin.services.*') || request()->routeIs('admin.sub-services.*') || request()->routeIs('admin.prices.*');
-    $isOrdersActive = request()->routeIs('admin.service-orders.*') || request()->routeIs('admin.emergencies.*') || request()->routeIs('admin.bookings.*') || request()->routeIs('admin.order-statuses.*');
+    $isOrdersActive = request()->routeIs('admin.service-orders.*') || request()->routeIs('admin.emergencies.*') || request()->routeIs('admin.emergency-types.*') || request()->routeIs('admin.bookings.*') || request()->routeIs('admin.order-statuses.*');
     $isPackagesActive = request()->routeIs('admin.packages.*') || request()->routeIs('admin.package-features.*') || request()->routeIs('admin.subscriptions.*');
     $isPropertiesActive = request()->routeIs('admin.realestate.*') || request()->routeIs('admin.regions.*') || request()->routeIs('admin.cities.*');
     $isFinanceActive = request()->routeIs('admin.providers.finance.*') || request()->routeIs('admin.providers.transfers.*') || request()->routeIs('admin.finance.*') || request()->routeIs('admin.providers.commissions.*');
@@ -512,6 +512,8 @@ a.kpi-card:hover .kpi-icon{background:var(--orange);color:#fff;transform:scale(1
     $permService->allowsRoute($currentUser, 'admin.service-orders.create', 'GET') ||
     $permService->allowsRoute($currentUser, 'admin.emergencies.index', 'GET') ||
     $permService->allowsRoute($currentUser, 'admin.emergencies.create', 'GET') ||
+    $permService->allowsRoute($currentUser, 'admin.emergency-types.index', 'GET') ||
+    $permService->allowsRoute($currentUser, 'admin.emergency-types.create', 'GET') ||
     $permService->allowsRoute($currentUser, 'admin.order-statuses.index', 'GET')
 )
 <div class="sidebar-group">
@@ -534,6 +536,12 @@ a.kpi-card:hover .kpi-icon{background:var(--orange);color:#fff;transform:scale(1
                 <a class="{{ request()->routeIs('admin.emergencies.*') ? 'active' : '' }}" href="{{ route('admin.emergencies.index') }}"><i class="fa-solid fa-truck-medical me-2" aria-hidden="true"></i>{{ __('Emergency requests') }}</a>
             @elseif($permService->allowsRoute($currentUser, 'admin.emergencies.create', 'GET'))
                 <a class="{{ request()->routeIs('admin.emergencies.*') ? 'active' : '' }}" href="{{ route('admin.emergencies.create') }}"><i class="fa-solid fa-truck-medical me-2" aria-hidden="true"></i>{{ __('Emergency requests') }}</a>
+            @endif
+
+            @if($permService->allowsRoute($currentUser, 'admin.emergency-types.index', 'GET'))
+                <a class="{{ request()->routeIs('admin.emergency-types.*') ? 'active' : '' }}" href="{{ route('admin.emergency-types.index') }}"><i class="fa-solid fa-bolt me-2" aria-hidden="true"></i>{{ __('Emergency types') }}</a>
+            @elseif($permService->allowsRoute($currentUser, 'admin.emergency-types.create', 'GET'))
+                <a class="{{ request()->routeIs('admin.emergency-types.*') ? 'active' : '' }}" href="{{ route('admin.emergency-types.create') }}"><i class="fa-solid fa-bolt me-2" aria-hidden="true"></i>{{ __('Emergency types') }}</a>
             @endif
 
             @if($permService->allowsRoute($currentUser, 'admin.order-statuses.index', 'GET'))

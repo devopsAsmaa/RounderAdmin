@@ -12,6 +12,13 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::put('emergency-settings/batch', [\App\Modules\Emergencies\Controllers\Admin\EmergencySettingAdminController::class, 'bulkUpdate'])->name('emergency-settings.bulk-update');
     Route::resource('emergency-settings', \App\Modules\Emergencies\Controllers\Admin\EmergencySettingAdminController::class)->except(['create', 'show', 'edit']);
     Route::post('emergency-settings/{id}/toggle', [\App\Modules\Emergencies\Controllers\Admin\EmergencySettingAdminController::class, 'toggle'])->whereNumber('id')->name('emergency-settings.toggle');
+
+    Route::get('/emergency-types', [\App\Modules\Emergencies\Controllers\Admin\EmergencyTypeAdminController::class, 'index'])->name('emergency-types.index');
+    Route::get('/emergency-types/create', [\App\Modules\Emergencies\Controllers\Admin\EmergencyTypeAdminController::class, 'create'])->name('emergency-types.create');
+    Route::post('/emergency-types', [\App\Modules\Emergencies\Controllers\Admin\EmergencyTypeAdminController::class, 'store'])->name('emergency-types.store');
+    Route::get('/emergency-types/{typeId}/edit', [\App\Modules\Emergencies\Controllers\Admin\EmergencyTypeAdminController::class, 'edit'])->whereNumber('typeId')->name('emergency-types.edit');
+    Route::put('/emergency-types/{typeId}', [\App\Modules\Emergencies\Controllers\Admin\EmergencyTypeAdminController::class, 'update'])->whereNumber('typeId')->name('emergency-types.update');
+    Route::delete('/emergency-types/{typeId}', [\App\Modules\Emergencies\Controllers\Admin\EmergencyTypeAdminController::class, 'destroy'])->whereNumber('typeId')->name('emergency-types.destroy');
 });
 
 Route::prefix('admin')->name('admin.')->middleware(['auth','admin'])->group(function () {

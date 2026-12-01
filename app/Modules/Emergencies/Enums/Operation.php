@@ -5,6 +5,8 @@ enum Operation: string
 {
     case AdminEmergencyAdminUpdate = 'AdminEmergencyAdminService.update';
     case AdminEmergencyCreationStoreEmergency = 'AdminEmergencyCreationService.storeEmergency';
+    case AdminEmergencyTypeStore = 'AdminEmergencyTypeService.store';
+    case AdminEmergencyTypeUpdate = 'AdminEmergencyTypeService.update';
     case ApiEmergencyRequestStore = 'ApiEmergencyRequestService.store';
     case ApiEmergencyRequestCancel = 'ApiEmergencyRequestService.cancel';
     case ApiTechnicianEmergencyUpdate = 'ApiTechnicianEmergencyService.update';
