@@ -45,7 +45,7 @@
                 <tbody>
                     @forelse($homes as $home)
                         <tr>
-                            <td class="fw-semibold text-secondary">#{{ $home->id }}</td>
+                            <td class="fw-semibold text-secondary">{{ ($homes->firstItem() ?? 1) + $loop->index }}</td>
                             <td>
                                 <div class="d-flex align-items-center gap-2">
                                     <span class="d-inline-flex align-items-center justify-content-center rounded-circle flex-shrink-0" style="width: 36px; height: 36px; background: #fff3eb; color: var(--orange, #fb822f);">

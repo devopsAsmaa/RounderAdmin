@@ -222,7 +222,7 @@
                     @forelse($transfers as $transfer)
                         <tr>
                             <td class="ps-3 text-muted small">
-                                #{{ $transfer->id }}
+                                {{ ($transfers->firstItem() ?? 1) + $loop->index }}
                             </td>
                             <td>
                                 <div class="fw-bold text-dark">{{ $transfer->providerProfile?->company_name ?? '—' }}</div>

@@ -43,7 +43,7 @@
                                 ?? $page->translations->first();
                         @endphp
                         <tr>
-                            <td class="fw-semibold text-secondary">#{{ $page->id }}</td>
+                            <td class="fw-semibold text-secondary">{{ $loop->iteration }}</td>
                             <td>
                                 <div class="d-flex align-items-start gap-2">
                                     <span class="d-inline-flex align-items-center justify-content-center rounded-circle flex-shrink-0 mt-1" style="width: 32px; height: 32px; background: #fff3eb; color: var(--orange, #fb822f);">

@@ -158,7 +158,7 @@
                                 ?? $priceItem->region?->translations->firstWhere('locale', 'ar')?->name;
                         @endphp
                         <tr>
-                            <td class="text-muted">{{ $priceItem->id }}</td>
+                            <td class="text-muted">{{ ($prices->firstItem() ?? 1) + $loop->index }}</td>
                             <td>
                                 <div class="fw-semibold">{{ $priceItem->provider?->company_name ?? '—' }}</div>
                                 @if($priceItem->provider?->user?->name)

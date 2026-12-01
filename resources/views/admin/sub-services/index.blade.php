@@ -104,7 +104,7 @@
                 <tbody>
                     @forelse($subServices as $sub)
                         <tr>
-                            <td class="text-secondary small font-monospace">#{{ $sub->id }}</td>
+                            <td class="text-secondary small font-monospace">{{ ($subServices->firstItem() ?? 1) + $loop->index }}</td>
                             <td>
                                 <div class="d-flex align-items-center gap-3">
                                     @if($sub->image_path)

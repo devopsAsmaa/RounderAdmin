@@ -109,7 +109,7 @@
                 <tbody>
                     @forelse($categories as $category)
                         <tr>
-                            <td class="text-secondary small font-monospace">#{{ $category->id }}</td>
+                            <td class="text-secondary small font-monospace">{{ ($categories->firstItem() ?? 1) + $loop->index }}</td>
                             <td>
                                 @if($category->image_path)
                                     <img class="rounded-3 border" width="46" height="46" style="object-fit:cover" src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($category->image_path) }}" alt="{{ __('Category image') }}">

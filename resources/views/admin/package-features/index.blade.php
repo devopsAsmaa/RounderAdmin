@@ -67,7 +67,7 @@
                 <tbody>
                     @forelse($featureDefinitions as $feature)
                         <tr>
-                            <td class="text-secondary small font-monospace">#{{ $feature->id }}</td>
+                            <td class="text-secondary small font-monospace">{{ $loop->iteration }}</td>
                             <td>
                                 <code class="bg-light px-2 py-1 rounded text-dark border font-monospace" style="font-size: 0.85rem;">{{ $feature->code }}</code>
                             </td>

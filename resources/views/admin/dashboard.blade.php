@@ -185,7 +185,7 @@
                             <tr style="border-bottom: 1px solid #edf3f0;">
                                 <td class="py-3">
                                     <a href="{{ route('admin.service-orders.show', $booking->id) }}" class="badge text-decoration-none" style="background: var(--petrol); color: #fff; font-size: 0.8rem; padding: 0.35rem 0.65rem; border-radius: 7px; font-weight: 700;">
-                                        #{{ $booking->id }}
+                                        {{ $loop->iteration }}
                                     </a>
                                 </td>
                                 <td class="py-3">

@@ -81,7 +81,7 @@
                 <tbody>
                     @forelse($users as $user)
                         <tr>
-                            <td>{{ $user->id }}</td>
+                            <td>{{ ($users->firstItem() ?? 1) + $loop->index }}</td>
                             <td>
                                 <span class="fw-bold text-dark">{{ $user->name }}</span>
                                 @if($user->is_super_admin)

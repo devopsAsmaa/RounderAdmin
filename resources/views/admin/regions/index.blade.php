@@ -99,7 +99,7 @@
                             $enName = $region->translations->firstWhere('locale', 'en')?->name;
                         @endphp
                         <tr>
-                            <td class="fw-semibold text-secondary">#{{ $region->id }}</td>
+                            <td class="fw-semibold text-secondary">{{ ($regions->firstItem() ?? 1) + $loop->index }}</td>
                             <td>
                                 <div class="d-flex align-items-center gap-2">
                                     <span class="d-inline-flex align-items-center justify-content-center rounded-circle flex-shrink-0" style="width: 36px; height: 36px; background: #fff3eb; color: var(--orange, #fb822f);">

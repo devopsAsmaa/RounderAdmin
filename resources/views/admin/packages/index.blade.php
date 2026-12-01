@@ -68,7 +68,7 @@
                 <tbody>
                     @forelse($packages as $package)
                         <tr>
-                            <td class="text-secondary small font-monospace">#{{ $package->id }}</td>
+                            <td class="text-secondary small font-monospace">{{ ($packages->firstItem() ?? 1) + $loop->index }}</td>
                             <td>
                                 <div class="d-flex align-items-center gap-3">
                                     @if($package->image_path)

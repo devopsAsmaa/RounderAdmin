@@ -313,7 +313,7 @@
                         <tbody>
                             @forelse($announcements as $row)
                                 <tr>
-                                    <td class="fw-semibold text-secondary">#{{ $row->id }}</td>
+                                    <td class="fw-semibold text-secondary">{{ ($announcements->firstItem() ?? 1) + $loop->index }}</td>
                                     <td>
                                         <div class="fw-bold text-dark">{{ $row->title ?? $row->reference }}</div>
                                         @if($row->home)
@@ -552,7 +552,7 @@
                         <tbody>
                             @forelse($initiatives as $row)
                                 <tr>
-                                    <td class="fw-semibold text-secondary">#{{ $row->id }}</td>
+                                    <td class="fw-semibold text-secondary">{{ ($initiatives->firstItem() ?? 1) + $loop->index }}</td>
                                     <td>
                                         <div class="fw-bold text-dark">{{ $row->title ?? $row->reference }}</div>
                                         @if($row->home)
@@ -649,7 +649,7 @@
                         <tbody>
                             @forelse($reports as $report)
                                 <tr>
-                                    <td class="fw-semibold text-secondary">#{{ $report->id }}</td>
+                                    <td class="fw-semibold text-secondary">{{ ($reports->firstItem() ?? 1) + $loop->index }}</td>
                                     <td>
                                         <span class="badge bg-light text-dark border px-2 py-1 font-monospace">
                                             {{ $report->reference }}

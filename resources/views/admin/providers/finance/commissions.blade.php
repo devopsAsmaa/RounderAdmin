@@ -357,7 +357,7 @@
                         @endphp
                         <tr>
                             <td class="ps-3 text-muted small">
-                                #{{ $entry->id }}
+                                {{ ($entries->firstItem() ?? 1) + $loop->index }}
                             </td>
                             <td>
                                 <div class="fw-bold text-dark">{{ $entry->providerProfile?->company_name ?? '—' }}</div>

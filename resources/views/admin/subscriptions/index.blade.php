@@ -63,7 +63,7 @@
                 <tbody>
                     @forelse($subscriptions as $subscription)
                         <tr>
-                            <td class="text-secondary small font-monospace">#{{ $subscription->id }}</td>
+                            <td class="text-secondary small font-monospace">{{ ($subscriptions->firstItem() ?? 1) + $loop->index }}</td>
                             <td>
                                 <div class="d-flex align-items-center gap-2">
                                     <div class="d-flex align-items-center justify-content-center rounded-circle flex-shrink-0"

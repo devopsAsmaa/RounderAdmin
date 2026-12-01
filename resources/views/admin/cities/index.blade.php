@@ -119,7 +119,7 @@
                                 ?? $city->region?->code;
                         @endphp
                         <tr>
-                            <td class="text-secondary small font-monospace">#{{ $city->id }}</td>
+                            <td class="text-secondary small font-monospace">{{ ($cities->firstItem() ?? 1) + $loop->index }}</td>
                             <td>
                                 <div class="d-flex align-items-center gap-2">
                                     <div class="d-flex align-items-center justify-content-center rounded-circle flex-shrink-0"

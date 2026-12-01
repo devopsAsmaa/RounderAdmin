@@ -76,7 +76,7 @@
                 <tbody>
                     @forelse($residents as $resident)
                         <tr>
-                            <td>{{ $resident->id }}</td>
+                            <td>{{ ($residents->firstItem() ?? 1) + $loop->index }}</td>
                             <td class="fw-bold text-dark">
                                 {{ $resident->name }}
                             </td>

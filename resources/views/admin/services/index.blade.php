@@ -74,7 +74,7 @@
                 <tbody>
                     @forelse($services as $service)
                         <tr>
-                            <td class="text-center text-secondary small font-monospace">#{{ $service->id }}</td>
+                            <td class="text-center text-secondary small font-monospace">{{ $loop->iteration }}</td>
                             <td>
                                 <div class="d-flex align-items-center gap-3">
                                     @if($service->image_path)

@@ -82,7 +82,7 @@
                 <tbody>
                     @forelse($providers as $provider)
                         <tr>
-                            <td class="text-muted text-nowrap">{{ $provider->provider_id }}</td>
+                            <td class="text-muted text-nowrap">{{ ($providers->firstItem() ?? 1) + $loop->index }}</td>
                             <td class="text-nowrap">
                                 <div class="fw-bold text-dark">{{ $provider->company_name }}</div>
                             </td>

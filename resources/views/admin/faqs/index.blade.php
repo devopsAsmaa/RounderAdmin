@@ -87,7 +87,7 @@
                             };
                         @endphp
                         <tr>
-                            <td class="fw-semibold text-secondary">#{{ $item->id }}</td>
+                            <td class="fw-semibold text-secondary">{{ $loop->iteration }}</td>
                             <td>
                                 <span class="badge rounded-pill fw-semibold px-2.5 py-1.5" style="{{ $badgeStyle }}">
                                     <i class="{{ $item->category_icon }} me-1"></i>

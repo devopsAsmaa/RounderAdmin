@@ -159,7 +159,9 @@ class AdminTechniciansTest extends TestCase
         $this->get(route('admin.technicians.index', ['provider_profile_id' => $provider1->id, 'q' => 'أحمد']))
             ->assertOk()
             ->assertSee('أحمد الفني')
-            ->assertSee($provider1->company_name);
+            ->assertSee($provider1->company_name)
+            ->assertSee('<td class="text-muted text-nowrap">1</td>', false)
+            ->assertDontSee('<td class="text-muted text-nowrap">' . $technician->id . '</td>', false);
         $this->get(route('admin.technicians.index', ['provider_profile_id' => $provider2->id]))
             ->assertOk()
             ->assertDontSee('أحمد الفني');
