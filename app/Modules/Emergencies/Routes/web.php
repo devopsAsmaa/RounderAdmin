@@ -19,6 +19,16 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::get('/emergency-types/{typeId}/edit', [\App\Modules\Emergencies\Controllers\Admin\EmergencyTypeAdminController::class, 'edit'])->whereNumber('typeId')->name('emergency-types.edit');
     Route::put('/emergency-types/{typeId}', [\App\Modules\Emergencies\Controllers\Admin\EmergencyTypeAdminController::class, 'update'])->whereNumber('typeId')->name('emergency-types.update');
     Route::delete('/emergency-types/{typeId}', [\App\Modules\Emergencies\Controllers\Admin\EmergencyTypeAdminController::class, 'destroy'])->whereNumber('typeId')->name('emergency-types.destroy');
+
+    Route::get('/emergency-assignment-rules', [\App\Modules\Emergencies\Controllers\Admin\EmergencyAssignmentRuleAdminController::class, 'index'])->name('emergency-assignment-rules.index');
+    Route::get('/emergency-assignment-rules/create', [\App\Modules\Emergencies\Controllers\Admin\EmergencyAssignmentRuleAdminController::class, 'create'])->name('emergency-assignment-rules.create');
+    Route::post('/emergency-assignment-rules', [\App\Modules\Emergencies\Controllers\Admin\EmergencyAssignmentRuleAdminController::class, 'store'])->name('emergency-assignment-rules.store');
+    Route::get('/emergency-assignment-rules/{ruleId}/edit', [\App\Modules\Emergencies\Controllers\Admin\EmergencyAssignmentRuleAdminController::class, 'edit'])->whereNumber('ruleId')->name('emergency-assignment-rules.edit');
+    Route::put('/emergency-assignment-rules/{ruleId}', [\App\Modules\Emergencies\Controllers\Admin\EmergencyAssignmentRuleAdminController::class, 'update'])->whereNumber('ruleId')->name('emergency-assignment-rules.update');
+    Route::put('/emergency-assignment-rules/{ruleId}/toggle', [\App\Modules\Emergencies\Controllers\Admin\EmergencyAssignmentRuleAdminController::class, 'toggle'])->whereNumber('ruleId')->name('emergency-assignment-rules.toggle');
+    Route::delete('/emergency-assignment-rules/{ruleId}', [\App\Modules\Emergencies\Controllers\Admin\EmergencyAssignmentRuleAdminController::class, 'destroy'])->whereNumber('ruleId')->name('emergency-assignment-rules.destroy');
+    Route::get('/emergency-assignment-rules/ajax/provider-technicians/{providerId}', [\App\Modules\Emergencies\Controllers\Admin\EmergencyAssignmentRuleAdminController::class, 'getProviderTechnicians'])->whereNumber('providerId')->name('emergency-assignment-rules.ajax.provider-technicians');
+    Route::get('/emergency-assignment-rules/ajax/region-cities/{regionId}', [\App\Modules\Emergencies\Controllers\Admin\EmergencyAssignmentRuleAdminController::class, 'getRegionCities'])->whereNumber('regionId')->name('emergency-assignment-rules.ajax.region-cities');
 });
 
 Route::prefix('admin')->name('admin.')->middleware(['auth','admin'])->group(function () {

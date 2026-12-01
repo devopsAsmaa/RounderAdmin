@@ -219,6 +219,15 @@ class AdminEmergencyAdminService
                 $this->commissions->record(CommissionSource::Emergency, $requestId, $contract,
                     (int) $providerId, (float) $data['gross_amount'], $actor?->id);
             }
+
+            if ($hasTechnician && $technicianId && (int) $emergency->handled_by !== (int) $technicianId) {
+                DB::afterCommit(function () use ($requestId, $technicianId): void {
+                    $fresh = EmergencyRequest::query()->find($requestId);
+                    if ($fresh) {
+                        app(EmergencyAutoAssignmentService::class)->notifyTechnician($fresh, (int) $technicianId);
+                    }
+                });
+            }
         });
 
         return __('Emergency request updated.');

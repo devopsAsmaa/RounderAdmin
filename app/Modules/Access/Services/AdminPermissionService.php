@@ -31,11 +31,16 @@ final class AdminPermissionService
     {
         if (!$actor instanceof Admin || !$actor->is_active) return false;
         if (in_array($route, ['admin.logout','admin.notifications.index','admin.notifications.read','admin.notifications.read-all'], true)) return true;
+        if (str_starts_with($route, 'admin.technicians.ajax.')) {
+            return $this->allows($actor, DashboardSection::Providers->value.'.'.PermissionAction::View->value)
+                || $this->allows($actor, DashboardSection::Providers->value.'.'.PermissionAction::Create->value)
+                || $this->allows($actor, DashboardSection::Providers->value.'.'.PermissionAction::Update->value);
+        }
         $section = match (true) {
             $route === 'admin.dashboard' => DashboardSection::Dashboard,
             $route === 'admin.about' => DashboardSection::About,
             str_starts_with($route, 'admin.users.'), str_starts_with($route, 'admin.residents.'), str_starts_with($route, 'admin.support-tickets.') => DashboardSection::Users,
-            str_starts_with($route, 'admin.providers.'), str_starts_with($route, 'admin.finance.') => DashboardSection::Providers,
+            str_starts_with($route, 'admin.providers.'), str_starts_with($route, 'admin.technicians.'), str_starts_with($route, 'admin.finance.') => DashboardSection::Providers,
             str_starts_with($route, 'admin.realestate.') => DashboardSection::Realestate,
             str_starts_with($route, 'admin.regions.') => DashboardSection::Regions,
             str_starts_with($route, 'admin.cities.') => DashboardSection::Cities,
@@ -49,7 +54,7 @@ final class AdminPermissionService
             str_starts_with($route, 'admin.subscriptions.') => DashboardSection::Subscriptions,
             str_starts_with($route, 'admin.content.') => DashboardSection::Content,
             str_starts_with($route, 'admin.service-orders.'), str_starts_with($route, 'admin.bookings.'), str_starts_with($route, 'admin.order-statuses.') => DashboardSection::Orders,
-            str_starts_with($route, 'admin.emergencies.'), str_starts_with($route, 'admin.emergency-types.') => DashboardSection::Emergencies,
+            str_starts_with($route, 'admin.emergencies.'), str_starts_with($route, 'admin.emergency-types.'), str_starts_with($route, 'admin.emergency-assignment-rules.') => DashboardSection::Emergencies,
             str_starts_with($route, 'admin.permissions.') => DashboardSection::Permissions,
             str_starts_with($route, 'admin.pages.'), str_starts_with($route, 'admin.faqs.'), str_starts_with($route, 'admin.company-settings.'), str_starts_with($route, 'admin.emergency-settings.') => DashboardSection::Pages,
             default => null,

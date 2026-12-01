@@ -99,7 +99,7 @@ class ApiEmergencyRequestService
         DomainViolation::unless($status, FailureReason::Configuration, 'Emergency request statuses have not been seeded.');
 
         $id = DB::transaction(function () use ($data, $membership, $input, $actor, $status) {
-            $id = EmergencyRequest::query()->create([
+            $emergency = EmergencyRequest::query()->create([
                 'resident_id' => $actor->id,
                 'resident_home_id' => $membership->id,
                 'home_id' => $membership->home_id,
@@ -112,7 +112,8 @@ class ApiEmergencyRequestService
                 'requested_at' => now(),
                 'created_at' => now(),
                 'updated_at' => now(),
-            ])->getKey();
+            ]);
+            $id = $emergency->getKey();
             EmergencyRequestUpdate::query()->create([
                 'emergency_request_id' => $id,
                 'status_id' => $status->id,
@@ -120,6 +121,8 @@ class ApiEmergencyRequestService
                 'note' => null,
                 'created_at' => now(),
             ]);
+
+            app(EmergencyAutoAssignmentService::class)->assignIfMatched($emergency);
 
             return $id;
         });

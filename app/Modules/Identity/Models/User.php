@@ -26,6 +26,7 @@ use App\Modules\Community\Models\InitiativeParticipation;
 use App\Modules\Providers\Models\ProviderProfile;
 use App\Modules\Properties\Models\ResidentHome;
 use App\Modules\Notifications\Models\ResidentNotification;
+use App\Modules\Notifications\Models\UserDeviceToken;
 use App\Modules\Properties\Models\ResidentVisit;
 
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -256,6 +257,15 @@ class User extends Authenticatable
     public function residentNotifications(): HasMany
     {
         return $this->hasMany(ResidentNotification::class, 'user_id');
+    }
+
+    /**
+     * رموز الأجهزة المسجلة لإشعارات Firebase.
+     * @return HasMany
+     */
+    public function deviceTokens(): HasMany
+    {
+        return $this->hasMany(UserDeviceToken::class, 'user_id');
     }
 
     /**

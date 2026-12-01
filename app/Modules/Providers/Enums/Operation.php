@@ -5,5 +5,8 @@ enum Operation: string
 {
     case AdminProviderStore = 'AdminProviderService.store';
     case AdminProviderUpdate = 'AdminProviderService.update';
+    case AdminTechnicianStore = 'AdminTechnicianService.store';
+    case AdminTechnicianUpdate = 'AdminTechnicianService.update';
+    case AdminTechnicianDelete = 'AdminTechnicianService.destroy';
     case RecordCommission = 'commission.record';
 }

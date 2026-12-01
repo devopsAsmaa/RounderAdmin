@@ -5,6 +5,7 @@ namespace App\Modules\Identity\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Modules\Identity\Requests\ApiAuthLogoutRequest;
 use App\Modules\Identity\Requests\ApiTechnicianAvailabilityRequest;
+use App\Modules\Identity\Requests\ApiTechnicianDeviceTokenRequest;
 use App\Modules\Identity\Requests\ApiTechnicianLoginRequest;
 use App\Modules\Identity\Services\ApiAuthService;
 use Illuminate\Http\JsonResponse;
@@ -60,6 +61,14 @@ class TechnicianAuthController extends Controller
     public function updateAvailability(ApiTechnicianAvailabilityRequest $request): JsonResponse
     {
         return response()->json($this->service->updateTechnicianAvailability($request->validated(), $request->user()), 200);
+    }
+
+    /**
+     * تسجيل أو تحديث رمز إشعارات Firebase (FCM Token) لجهاز الفني.
+     */
+    public function updateDeviceToken(ApiTechnicianDeviceTokenRequest $request): JsonResponse
+    {
+        return response()->json($this->service->updateTechnicianDeviceToken($request->validated(), $request->user()), 200);
     }
 
     /**

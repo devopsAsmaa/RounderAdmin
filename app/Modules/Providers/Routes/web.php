@@ -113,6 +113,14 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
         ->whereNumber('provider')->where('document', '[a-z_]+')->name('providers.documents.show');
     Route::get('/providers/{provider}/contract-pdf', [\App\Modules\Providers\Controllers\Admin\ProviderContractPdfController::class, 'download'])
         ->whereNumber('provider')->name('providers.contract.pdf');
+
+    Route::get('/technicians', [\App\Modules\Providers\Controllers\Admin\TechnicianController::class, 'index'])->name('technicians.index');
+    Route::get('/technicians/create', [\App\Modules\Providers\Controllers\Admin\TechnicianController::class, 'create'])->name('technicians.create');
+    Route::post('/technicians', [\App\Modules\Providers\Controllers\Admin\TechnicianController::class, 'store'])->name('technicians.store');
+    Route::get('/technicians/{technicianId}/edit', [\App\Modules\Providers\Controllers\Admin\TechnicianController::class, 'edit'])->whereNumber('technicianId')->name('technicians.edit');
+    Route::put('/technicians/{technicianId}', [\App\Modules\Providers\Controllers\Admin\TechnicianController::class, 'update'])->whereNumber('technicianId')->name('technicians.update');
+    Route::delete('/technicians/{technicianId}', [\App\Modules\Providers\Controllers\Admin\TechnicianController::class, 'destroy'])->whereNumber('technicianId')->name('technicians.destroy');
+    Route::get('/technicians/ajax/provider-services/{providerId}', [\App\Modules\Providers\Controllers\Admin\TechnicianController::class, 'providerServices'])->whereNumber('providerId')->name('technicians.ajax.provider-services');
 });
 
 Route::prefix('admin')->name('admin.')->middleware(['auth','admin'])->group(function () {

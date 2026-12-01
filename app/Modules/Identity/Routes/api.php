@@ -47,6 +47,11 @@ Route::prefix('v1/technician')->middleware(['auth:sanctum', 'technician'])->grou
     Route::put('/availability', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'updateAvailability']);
     Route::patch('/availability', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'updateAvailability']);
 
+    Route::post('/device-token', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'updateDeviceToken']);
+    Route::put('/device-token', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'updateDeviceToken']);
+    Route::post('/fcm-token', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'updateDeviceToken']);
+    Route::put('/fcm-token', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'updateDeviceToken']);
+
     Route::post('/auth/logout', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'logout']);
     Route::post('/logout', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'logout']);
 });

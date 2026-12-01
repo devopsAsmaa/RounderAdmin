@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Schema;
 
 use App\Modules\Identity\Models\Role;
 use App\Modules\Identity\Models\User;
+use App\Modules\Notifications\Models\UserDeviceToken;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
@@ -154,6 +155,15 @@ class ApiAuthService
             throw ValidationException::withMessages([
                 'mobile' => __('auth.failed'),
             ]);
+        }
+
+        if (!empty($data['fcm_token']) && Schema::hasTable('user_device_tokens')) {
+            UserDeviceToken::registerToken(
+                $user->id,
+                (string) $data['fcm_token'],
+                $data['platform'] ?? null,
+                $data['device_id'] ?? null
+            );
         }
 
         $availability = $this->technicianAvailability($user);
@@ -437,6 +447,32 @@ class ApiAuthService
     }
 
     /**
+     * تسجيل أو تحديث رمز إشعارات Firebase (FCM Token) لجهاز الفني.
+     *
+     * @param array<string, mixed> $input
+     * @param ?User $actor
+     * @return array<string, mixed>
+     */
+    public function updateTechnicianDeviceToken(array $input, ?User $actor): array
+    {
+        DomainViolation::unless($actor && (bool) $actor->is_technician, FailureReason::Forbidden, __('Technician profile not found.'));
+
+        if (Schema::hasTable('user_device_tokens')) {
+            UserDeviceToken::registerToken(
+                $actor->id,
+                (string) $input['fcm_token'],
+                $input['platform'] ?? null,
+                $input['device_id'] ?? null
+            );
+        }
+
+        return [
+            'status' => true,
+            'message' => __('Device token updated successfully.'),
+        ];
+    }
+
+    /**
      * تنفيذ التغيير داخل معاملة؛ الحدث لا يخرج إلا بعد نجاح الحفظ.
      * @param array $input
      * @param ?User $actor
@@ -461,7 +497,16 @@ class ApiAuthService
      */
     private function performLogout(array $input, ?User $actor): mixed
     {
-        $actor->currentAccessToken()?->delete();return ['message'=>'Signed out'];
+        if (!empty($input['fcm_token']) && $actor && Schema::hasTable('user_device_tokens')) {
+            UserDeviceToken::query()
+                ->where('user_id', $actor->id)
+                ->where('token_hash', hash('sha256', trim((string) $input['fcm_token'])))
+                ->delete();
+        }
+
+        $actor->currentAccessToken()?->delete();
+
+        return ['message' => 'Signed out'];
     }
 
     /**

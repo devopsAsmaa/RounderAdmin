@@ -12,3 +12,5 @@
 .env.*
 !.env.example
 .phpunit.result.cache
+*-firebase-adminsdk-*.json
+/storage/app/private/*.json

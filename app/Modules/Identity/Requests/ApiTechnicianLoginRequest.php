@@ -40,6 +40,9 @@ class ApiTechnicianLoginRequest extends PublicRequest
             'mobile' => ['required_without:email', 'nullable', 'string', 'regex:/^05[0-9]{8}$/'],
             'email' => ['required_without:mobile', 'nullable', 'email', 'max:255'],
             'password' => ['required', 'string', 'max:72'],
+            'fcm_token' => ['nullable', 'string', 'min:10', 'max:4096'],
+            'platform' => ['nullable', 'string', 'in:android,ios,web'],
+            'device_id' => ['nullable', 'string', 'max:120'],
         ];
     }
 

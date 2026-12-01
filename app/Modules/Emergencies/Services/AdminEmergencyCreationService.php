@@ -65,18 +65,21 @@ class AdminEmergencyCreationService
         DB::transaction(function () use ($data, $input, $actor) {
             $membership = $this->membership($data['resident_home_id']);
             $status = EmergencyRequestStatus::query()->where('code', EmergencyStatusCode::Received->value)->firstOrFail();
-            $id = EmergencyRequest::query()->create([
+            $emergency = EmergencyRequest::query()->create([
                 'resident_id' => $membership->user_id, 'resident_home_id' => $membership->id,
                 'home_id' => $membership->home_id, 'emergency_type_id' => $data['emergency_type_id'],
                 'status_id' => $status->id, 'reference' => 'EM-'.Str::upper(Str::random(12)),
                 'contact_phone' => $data['contact_phone'], 'location_details' => $data['location_details'],
                 'description' => $data['description'], 'requested_at' => now(),
                 'created_at' => now(), 'updated_at' => now(),
-            ])->getKey();
+            ]);
+            $id = $emergency->getKey();
             EmergencyRequestUpdate::query()->create([
                 'emergency_request_id' => $id, 'status_id' => $status->id,
                 ...\App\Core\AdminActor::attributes($actor, 'updated_by'), 'note' => 'Created by administrator', 'created_at' => now(),
             ]);
+
+            app(EmergencyAutoAssignmentService::class)->assignIfMatched($emergency);
         });
         return __('Emergency request received');
     }

@@ -13,4 +13,8 @@ return [
             explode(',', (string) env('APPLE_CLIENT_IDS', ''))
         ))),
     ],
+    'firebase' => [
+        'project_id' => env('FIREBASE_PROJECT_ID'),
+        'credentials_path' => env('FIREBASE_CREDENTIALS_PATH'),
+    ],
 ];
