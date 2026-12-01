@@ -57,6 +57,7 @@ class User extends Authenticatable
         'provider_profile_id',
         'permissions',
         'is_technician',
+        'is_available',
     ];
 
     /**
@@ -70,6 +71,7 @@ class User extends Authenticatable
             'provider_profile_id' => 'integer',
             'permissions' => 'array',
             'is_technician' => 'boolean',
+            'is_available' => 'boolean',
             'email_verified_at' => 'datetime:Y-m-d H:i:s',
             'deleted_at' => 'datetime',
             'password' => 'hashed',

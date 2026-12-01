@@ -4,6 +4,7 @@ namespace App\Modules\Identity\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Identity\Requests\ApiAuthLogoutRequest;
+use App\Modules\Identity\Requests\ApiTechnicianAvailabilityRequest;
 use App\Modules\Identity\Requests\ApiTechnicianLoginRequest;
 use App\Modules\Identity\Services\ApiAuthService;
 use Illuminate\Http\JsonResponse;
@@ -34,6 +35,31 @@ class TechnicianAuthController extends Controller
     public function profile(Request $request): JsonResponse
     {
         return response()->json($this->service->technicianProfile($request->user()), 200);
+    }
+
+    /**
+     * استعلام حالة توفر الفني الحالية (جاهز للخدمة / غير متاح / مشغول).
+     * @param Request $request
+     * @return JsonResponse
+     */
+    public function getAvailability(Request $request): JsonResponse
+    {
+        $data = $this->service->technicianAvailability($request->user());
+
+        return response()->json([
+            'status' => true,
+            'data' => $data,
+        ], 200);
+    }
+
+    /**
+     * تحديث حالة توفر الفني (تبديل الحالة أو إرسال available: true/false).
+     * @param ApiTechnicianAvailabilityRequest $request
+     * @return JsonResponse
+     */
+    public function updateAvailability(ApiTechnicianAvailabilityRequest $request): JsonResponse
+    {
+        return response()->json($this->service->updateTechnicianAvailability($request->validated(), $request->user()), 200);
     }
 
     /**

@@ -1145,4 +1145,110 @@ class TechnicianApiTest extends TestCase
         $this->assertContains('booking', $typeAllTypes);
         $this->assertContains('emergency', $typeAllTypes);
     }
+
+    public function test_technician_availability_is_online_by_default_and_offline_when_working_on_order(): void
+    {
+        Sanctum::actingAs($this->technician);
+
+        // 1. Initial state: not working on any order -> Online (جاهز للخدمة)
+        $response = $this->getJson('/api/v1/technician/profile/availability');
+        $response->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.available', true)
+            ->assertJsonPath('data.is_available', true)
+            ->assertJsonPath('data.availability_status', 'online')
+            ->assertJsonPath('data.availability_label', 'جاهز للخدمة')
+            ->assertJsonPath('data.is_busy', false);
+
+        // Verify profile endpoint also reflects online status
+        $profileResponse = $this->getJson('/api/v1/technician/profile');
+        $profileResponse->assertStatus(200)
+            ->assertJsonPath('data.is_available', true)
+            ->assertJsonPath('data.availability_status', 'online');
+
+        // 2. Put technician into an order in_progress -> Automatically becomes offline / busy
+        $inProgressStatusId = BookingStatus::query()->firstOrCreate(['code' => BookingStatusCode::InProgress->value])->id;
+        $this->booking->update([
+            'booking_status_id' => $inProgressStatusId,
+            'technician_id' => $this->technician->id,
+        ]);
+
+        $busyResponse = $this->getJson('/api/v1/technician/profile/availability');
+        $busyResponse->assertStatus(200)
+            ->assertJsonPath('data.available', false)
+            ->assertJsonPath('data.is_available', false)
+            ->assertJsonPath('data.availability_status', 'busy')
+            ->assertJsonPath('data.availability_label', 'مشغول في طلب')
+            ->assertJsonPath('data.is_busy', true)
+            ->assertJsonPath('data.current_order.id', $this->booking->id);
+
+        // 3. Complete the order -> Automatically returns to online (جاهز للخدمة)
+        $completedStatusId = BookingStatus::query()->firstOrCreate(['code' => BookingStatusCode::Completed->value])->id;
+        $this->booking->update(['booking_status_id' => $completedStatusId]);
+
+        $onlineAgainResponse = $this->getJson('/api/v1/technician/profile/availability');
+        $onlineAgainResponse->assertStatus(200)
+            ->assertJsonPath('data.available', true)
+            ->assertJsonPath('data.availability_status', 'online')
+            ->assertJsonPath('data.is_busy', false);
+    }
+
+    public function test_technician_can_update_availability_via_post_api(): void
+    {
+        Sanctum::actingAs($this->technician);
+
+        // 1. Manually toggle to offline (available: false)
+        $postResponse = $this->postJson('/api/v1/technician/profile/availability', [
+            'available' => false,
+        ]);
+        $postResponse->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.available', false)
+            ->assertJsonPath('data.is_available', false)
+            ->assertJsonPath('data.availability_status', 'offline')
+            ->assertJsonPath('data.availability_label', 'غير متاح');
+
+        // Verify with GET
+        $getResponse = $this->getJson('/api/v1/technician/profile/availability');
+        $getResponse->assertStatus(200)
+            ->assertJsonPath('data.available', false)
+            ->assertJsonPath('data.availability_status', 'offline');
+
+        // 2. Manually toggle back to online (available: true) as requested by Flutter client
+        $onlineResponse = $this->postJson('/api/v1/technician/profile/availability', [
+            'available' => true,
+        ]);
+        $onlineResponse->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.available', true)
+            ->assertJsonPath('data.is_available', true)
+            ->assertJsonPath('data.availability_status', 'online')
+            ->assertJsonPath('data.availability_label', 'جاهز للخدمة');
+    }
+
+    public function test_technician_can_force_availability_to_online_even_with_in_progress_order(): void
+    {
+        Sanctum::actingAs($this->technician);
+
+        // Put technician into an order in_progress
+        $inProgressStatusId = BookingStatus::query()->firstOrCreate(['code' => BookingStatusCode::InProgress->value])->id;
+        $this->booking->update([
+            'booking_status_id' => $inProgressStatusId,
+            'technician_id' => $this->technician->id,
+        ]);
+
+        // When technician explicitly sets available=1 via POST
+        $response = $this->postJson('/api/v1/technician/availability', [
+            'available' => 1,
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.available', true)
+            ->assertJsonPath('data.is_available', true)
+            ->assertJsonPath('data.availability_status', 'online')
+            ->assertJsonPath('data.availability_label', 'جاهز للخدمة')
+            ->assertJsonPath('data.is_busy', true)
+            ->assertJsonPath('data.current_order.id', $this->booking->id);
+    }
 }

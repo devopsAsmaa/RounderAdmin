@@ -657,7 +657,12 @@ class ApiTechnicianBookingService
                 }
             }
 
-            DB::afterCommit(fn () => event(new BookingsChanged(Operation::ApiTechnicianConfirmOrder, $actor?->id)));
+            DB::afterCommit(function () use ($actor) {
+                event(new BookingsChanged(Operation::ApiTechnicianConfirmOrder, $actor?->id));
+                if ($actor?->id) {
+                    Cache::forever("technician_manual_availability_{$actor->id}", true);
+                }
+            });
 
             $refreshed = $booking->fresh([
                 'service.translations',
@@ -953,7 +958,12 @@ class ApiTechnicianBookingService
                 }
             }
 
-            DB::afterCommit(fn () => event(new BookingsChanged(Operation::ApiTechnicianStartOrder, $actor?->id)));
+            DB::afterCommit(function () use ($actor) {
+                event(new BookingsChanged(Operation::ApiTechnicianStartOrder, $actor?->id));
+                if ($actor?->id) {
+                    Cache::forever("technician_manual_availability_{$actor->id}", false);
+                }
+            });
 
             $refreshed = $booking->fresh([
                 'service.translations',

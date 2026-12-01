@@ -6,6 +6,9 @@ use App\Core\Enums\SupportedLocale;
 use App\Core\Exceptions\DomainViolation;
 use App\Core\Enums\FailureReason;
 use App\Modules\Bookings\Enums\BookingStatusCode;
+use App\Modules\Emergencies\Enums\EmergencyStatusCode;
+use App\Modules\Emergencies\Models\EmergencyRequest;
+use Illuminate\Support\Facades\Schema;
 
 use App\Modules\Identity\Models\Role;
 use App\Modules\Identity\Models\User;
@@ -153,6 +156,8 @@ class ApiAuthService
             ]);
         }
 
+        $availability = $this->technicianAvailability($user);
+
         return [
             'status' => true,
             'message' => __('Login successful.'),
@@ -167,6 +172,12 @@ class ApiAuthService
                     'is_technician' => true,
                     'provider_profile_id' => $user->provider_profile_id,
                     'provider_name' => $user->providerProfile?->company_name,
+                    'is_available' => $availability['is_available'],
+                    'available' => $availability['available'],
+                    'availability_status' => $availability['availability_status'],
+                    'availability_label' => $availability['availability_label'],
+                    'is_busy' => $availability['is_busy'],
+                    'availability' => $availability,
                 ],
                 'token' => $user->createToken('rounder-technician')->plainTextToken,
             ],
@@ -233,6 +244,8 @@ class ApiAuthService
             'name' => $sub->translations->firstWhere('locale', $locale)?->name ?? $sub->code,
         ])->values();
 
+        $availability = $this->technicianAvailability($actor);
+
         return [
             'status' => true,
             'data' => [
@@ -243,6 +256,12 @@ class ApiAuthService
                 'mobile' => $actor->phone,
                 'locale' => $actor->locale,
                 'is_technician' => true,
+                'is_available' => $availability['is_available'],
+                'available' => $availability['available'],
+                'availability_status' => $availability['availability_status'],
+                'availability_label' => $availability['availability_label'],
+                'is_busy' => $availability['is_busy'],
+                'availability' => $availability,
                 'provider' => $actor->providerProfile ? [
                     'id' => $actor->providerProfile->id,
                     'company_name' => $actor->providerProfile->company_name,
@@ -260,6 +279,160 @@ class ApiAuthService
                     'resolved_emergencies_count' => $resolvedEmergenciesCount,
                 ],
             ],
+        ];
+    }
+
+    /**
+     * إرجاع حالة توفر الفني المباشرة مع فحص الطلبات الجاري تنفيذها.
+     * @param ?User $actor
+     * @return array<string, mixed>
+     */
+    public function technicianAvailability(?User $actor): array
+    {
+        DomainViolation::unless($actor && (bool) $actor->is_technician, FailureReason::Forbidden, __('Technician profile not found.'));
+
+        $locale = $actor->locale ?: app()->getLocale();
+
+        // 1. فحص هل الفني شغال في أوردر صيانة قيد التنفيذ حالياً (in_progress)
+        $activeInProgressBooking = $actor->technicianBookings()
+            ->with(['service.translations', 'subService.translations', 'home.city'])
+            ->whereHas('status', fn ($q) => $q->where('code', BookingStatusCode::InProgress->value))
+            ->latest('updated_at')
+            ->first();
+
+        // 2. فحص هل الفني شغال في بلاغ طوارئ مباشر في الطريق/قيد المباشرة (on_the_way)
+        $activeInProgressEmergency = EmergencyRequest::query()
+            ->with(['emergencyType.translations', 'home.city'])
+            ->where('handled_by', $actor->id)
+            ->whereHas('status', fn ($q) => $q->where('code', EmergencyStatusCode::OnTheWay->value))
+            ->latest('updated_at')
+            ->first();
+
+        $isBusyWithOrder = ($activeInProgressBooking !== null || $activeInProgressEmergency !== null);
+
+        // تفاصيل الطلب الجاري تنفيذه إن وجد
+        $currentOrder = null;
+        if ($activeInProgressBooking) {
+            $serviceName = $activeInProgressBooking->subService?->translations->firstWhere('locale', $locale)?->name
+                ?? $activeInProgressBooking->service?->translations->firstWhere('locale', $locale)?->name
+                ?? $activeInProgressBooking->service?->code;
+
+            $currentOrder = [
+                'id' => $activeInProgressBooking->id,
+                'order_type' => 'booking',
+                'order_number' => '#' . $activeInProgressBooking->id,
+                'title' => $serviceName ?: ('طلب صيانة #' . $activeInProgressBooking->id),
+                'status' => BookingStatusCode::InProgress->value,
+                'status_name' => ($locale === 'ar') ? 'جارٍ التنفيذ' : 'In Progress',
+                'started_at' => $activeInProgressBooking->updated_at?->toIso8601String(),
+            ];
+        } elseif ($activeInProgressEmergency) {
+            $typeName = $activeInProgressEmergency->emergencyType?->translations->firstWhere('locale', $locale)?->name
+                ?? $activeInProgressEmergency->emergencyType?->code;
+
+            $currentOrder = [
+                'id' => $activeInProgressEmergency->id,
+                'order_type' => 'emergency',
+                'order_number' => $activeInProgressEmergency->reference ?: ('EM-' . $activeInProgressEmergency->id),
+                'title' => $typeName ?: ('بلاغ طوارئ #' . $activeInProgressEmergency->id),
+                'status' => EmergencyStatusCode::OnTheWay->value,
+                'status_name' => ($locale === 'ar') ? 'الفريق في الطريق' : 'Team on the way',
+                'started_at' => $activeInProgressEmergency->updated_at?->toIso8601String(),
+            ];
+        }
+
+        // 3. التفضيل اليدوي للفني (إذا قام الفني بتعديل حالته يدوياً عبر الـ API)
+        $manualAvailability = Cache::get("technician_manual_availability_{$actor->id}");
+        if ($manualAvailability === null && Schema::hasColumn('users', 'is_available')) {
+            $manualAvailability = $actor->is_available;
+        }
+
+        // الحالة الفعلية النهائية:
+        // إذا قام الفني بتحديد حالته يدوياً عبر الـ API -> نعتمد رغبة الفني مباشرة
+        // إذا لم يحدد يدوياً -> إذا كان شغال في أوردر يكون أوفلاين/مشغول، غير كدا يكون أونلاين/جاهز للخدمة
+        if ($manualAvailability !== null) {
+            $available = (bool) $manualAvailability;
+            if ($available) {
+                $status = 'online';
+                $label = ($locale === 'ar') ? 'جاهز للخدمة' : 'Available';
+            } else {
+                $status = $isBusyWithOrder ? 'busy' : 'offline';
+                $label = $isBusyWithOrder
+                    ? (($locale === 'ar') ? 'مشغول في طلب' : 'Busy with order')
+                    : (($locale === 'ar') ? 'غير متاح' : 'Offline');
+            }
+        } else {
+            if ($isBusyWithOrder) {
+                $available = false;
+                $status = 'busy';
+                $label = ($locale === 'ar') ? 'مشغول في طلب' : 'Busy with order';
+            } else {
+                $available = true;
+                $status = 'online';
+                $label = ($locale === 'ar') ? 'جاهز للخدمة' : 'Available';
+            }
+        }
+
+        return [
+            'available' => $available,
+            'is_available' => $available,
+            'status' => $status,
+            'availability_status' => $status,
+            'availability_label' => $label,
+            'is_busy' => $isBusyWithOrder,
+            'manual_availability' => ($manualAvailability !== null) ? (bool) $manualAvailability : null,
+            'current_order' => $currentOrder,
+        ];
+    }
+
+    /**
+     * تحديث رغبة الفني في التوفر يدوياً (جاهز للخدمة / غير متاح).
+     * @param array<string, mixed> $input
+     * @param ?User $actor
+     * @return array<string, mixed>
+     */
+    public function updateTechnicianAvailability(array $input, ?User $actor): array
+    {
+        DomainViolation::unless($actor && (bool) $actor->is_technician, FailureReason::Forbidden, __('Technician profile not found.'));
+
+        $locale = $actor->locale ?: app()->getLocale();
+
+        // استخراج القيمة المطلوبة
+        $desiredAvailable = null;
+        if (array_key_exists('available', $input)) {
+            $desiredAvailable = filter_var($input['available'], FILTER_VALIDATE_BOOLEAN);
+        } elseif (array_key_exists('is_available', $input)) {
+            $desiredAvailable = filter_var($input['is_available'], FILTER_VALIDATE_BOOLEAN);
+        } elseif (array_key_exists('status', $input)) {
+            $statusInput = strtolower(trim((string) $input['status']));
+            $desiredAvailable = in_array($statusInput, ['online', 'available'], true);
+        }
+
+        // إذا لم يُرسل أي قيمة، يتم التبديل العكسي Toggle
+        if ($desiredAvailable === null) {
+            $currentData = $this->technicianAvailability($actor);
+            $desiredAvailable = !$currentData['available'];
+        }
+
+        // حفظ الرغبة اليدوية في Cache وفي قاعدة البيانات إن وجد العمود
+        Cache::forever("technician_manual_availability_{$actor->id}", $desiredAvailable);
+
+        if (Schema::hasColumn('users', 'is_available')) {
+            $actor->update(['is_available' => $desiredAvailable]);
+        }
+
+        $availability = $this->technicianAvailability($actor);
+
+        $message = $availability['available']
+            ? (($locale === 'ar') ? 'أنت الآن جاهز للخدمة وفي وضع الاتصال.' : 'You are now online and ready for service.')
+            : ($availability['is_busy']
+                ? (($locale === 'ar') ? 'تم إيقاف وضع الاستعداد بنجاح (مشغول في طلب).' : 'You are now offline (busy with order).')
+                : (($locale === 'ar') ? 'تم إيقاف وضع الاستعداد بنجاح (غير متاح).' : 'You are now offline.'));
+
+        return [
+            'status' => true,
+            'message' => $message,
+            'data' => $availability,
         ];
     }
 

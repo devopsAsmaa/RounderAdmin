@@ -267,6 +267,69 @@
                         "description": "مسار /api/v1/me العام، يرجع بيانات المستخدم متضمنة is_technician و provider_profile_id."
                     },
                     "response": []
+                },
+                {
+                    "name": "POST Update Availability (تحديث حالة توفر الفني)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Availability updated successfully\", function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "    var jsonData = pm.response.json();",
+                                    "    pm.expect(jsonData.status).to.eql(true);",
+                                    "    pm.expect(jsonData.data).to.have.property('available');",
+                                    "    pm.expect(jsonData.data).to.have.property('availability_status');",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"available\": true\n}"
+                        },
+                        "url": "{{base_url}}/api/v1/technician/profile/availability",
+                        "description": "تحديث حالة جاهزية الفني يدوياً (جاهز للخدمة available: true أو غير متاح available: false). ملحوظة: إذا كان الفني شغالاً في طلب جارٍ (in_progress) تصبح الحالة تلقائياً غير متاح (مشغول)."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "GET Technician Availability (استعلام حالة التوفر الحالية)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "url": "{{base_url}}/api/v1/technician/profile/availability",
+                        "description": "استعلام حالة توفر الفني الآن لمعرفة هل هو جاهز للخدمة (online)، غير متاح (offline)، أو مشغول في طلب جارٍ (busy)."
+                    },
+                    "response": []
                 }
             ]
         },

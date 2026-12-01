@@ -35,6 +35,18 @@ Route::prefix('v1/technician')->middleware(['auth:sanctum', 'technician'])->grou
     Route::get('/profile', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'profile']);
     Route::get('/me', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'profile']);
     Route::get('/info', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'profile']);
+
+    // حالة التوفر للفني (جاهز للخدمة / غير متاح / مشغول)
+    Route::get('/profile/availability', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'getAvailability']);
+    Route::post('/profile/availability', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'updateAvailability']);
+    Route::put('/profile/availability', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'updateAvailability']);
+    Route::patch('/profile/availability', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'updateAvailability']);
+
+    Route::get('/availability', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'getAvailability']);
+    Route::post('/availability', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'updateAvailability']);
+    Route::put('/availability', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'updateAvailability']);
+    Route::patch('/availability', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'updateAvailability']);
+
     Route::post('/auth/logout', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'logout']);
     Route::post('/logout', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'logout']);
 });
