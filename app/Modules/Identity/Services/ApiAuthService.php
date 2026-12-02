@@ -108,11 +108,17 @@ class ApiAuthService
         if (!$user || !Hash::check($data['password'], $user->password) || !$isAllowed) {
             throw ValidationException::withMessages(['mobile' => __('auth.failed')]);
         }
+
+        $fcmFlags = $this->syncLoginFcmState($user, $data);
+
         return ['data' => [
             'user' => $user->only(['id', 'name', 'email', 'phone', 'locale']) + [
                 'mobile' => $user->phone,
                 'is_technician' => (bool) $user->is_technician,
                 'provider_profile_id' => $user->provider_profile_id,
+                'fcm_enabled' => $fcmFlags['fcm_enabled'],
+                'has_fcm_token' => $fcmFlags['has_fcm_token'],
+                'fcm_token_registered' => $fcmFlags['fcm_token_registered'],
             ],
             'token' => $user->createToken('rounder-mobile')->plainTextToken,
         ]];
@@ -157,14 +163,9 @@ class ApiAuthService
             ]);
         }
 
-        if (!empty($data['fcm_token']) && Schema::hasTable('user_device_tokens')) {
-            UserDeviceToken::registerToken(
-                $user->id,
-                (string) $data['fcm_token'],
-                $data['platform'] ?? null,
-                $data['device_id'] ?? null
-            );
-        }
+        $fcmFlags = $this->syncLoginFcmState($user, $data);
+
+        $this->rememberTechnicianLocation($user, $data);
 
         $availability = $this->technicianAvailability($user);
 
@@ -188,6 +189,9 @@ class ApiAuthService
                     'availability_label' => $availability['availability_label'],
                     'is_busy' => $availability['is_busy'],
                     'availability' => $availability,
+                    'fcm_enabled' => $fcmFlags['fcm_enabled'],
+                    'has_fcm_token' => $fcmFlags['has_fcm_token'],
+                    'fcm_token_registered' => $fcmFlags['fcm_token_registered'],
                 ],
                 'token' => $user->createToken('rounder-technician')->plainTextToken,
             ],
@@ -431,6 +435,8 @@ class ApiAuthService
             $actor->update(['is_available' => $desiredAvailable]);
         }
 
+        $this->rememberTechnicianLocation($actor, $input);
+
         $availability = $this->technicianAvailability($actor);
 
         $message = $availability['available']
@@ -470,6 +476,151 @@ class ApiAuthService
             'status' => true,
             'message' => __('Device token updated successfully.'),
         ];
+    }
+
+    /**
+     * التحقق من تفعيل إشعارات Firebase للمستخدم (القيمة الافتراضية true).
+     */
+    public function isFcmEnabled(User $user): bool
+    {
+        $cached = Cache::get("user_fcm_enabled_{$user->id}");
+        if ($cached !== null) {
+            return (bool) $cached;
+        }
+
+        if (Schema::hasColumn('users', 'fcm_enabled') && $user->fcm_enabled !== null) {
+            return (bool) $user->fcm_enabled;
+        }
+
+        return true;
+    }
+
+    /**
+     * تسجيل أو تعطيل رمز إشعارات Firebase أثناء تسجيل الدخول وإرجاع أعلام الحالة.
+     *
+     * @param User $user
+     * @param array<string, mixed> $data
+     * @return array{fcm_enabled: bool, has_fcm_token: bool, fcm_token_registered: bool}
+     */
+    private function syncLoginFcmState(User $user, array $data): array
+    {
+        if (array_key_exists('fcm_enabled', $data) && $data['fcm_enabled'] !== null) {
+            $fcmEnabled = filter_var($data['fcm_enabled'], FILTER_VALIDATE_BOOLEAN);
+            Cache::forever("user_fcm_enabled_{$user->id}", $fcmEnabled);
+
+            if (Schema::hasColumn('users', 'fcm_enabled')) {
+                $user->forceFill(['fcm_enabled' => $fcmEnabled])->saveQuietly();
+            }
+        } else {
+            $fcmEnabled = $this->isFcmEnabled($user);
+        }
+
+        $tokenRegisteredNow = false;
+        $hasFcmToken = false;
+
+        if (Schema::hasTable('user_device_tokens')) {
+            if (!$fcmEnabled) {
+                if (!empty($data['fcm_token'])) {
+                    UserDeviceToken::query()
+                        ->where('user_id', $user->id)
+                        ->where('token_hash', hash('sha256', trim((string) $data['fcm_token'])))
+                        ->delete();
+                } elseif (!empty($data['device_id'])) {
+                    UserDeviceToken::query()
+                        ->where('user_id', $user->id)
+                        ->where('device_id', trim((string) $data['device_id']))
+                        ->delete();
+                }
+            } elseif (!empty($data['fcm_token'])) {
+                UserDeviceToken::registerToken(
+                    $user->id,
+                    (string) $data['fcm_token'],
+                    $data['platform'] ?? null,
+                    $data['device_id'] ?? null
+                );
+                $tokenRegisteredNow = true;
+            }
+
+            $hasFcmToken = UserDeviceToken::query()
+                ->where('user_id', $user->id)
+                ->exists();
+        }
+
+        return [
+            'fcm_enabled' => $fcmEnabled,
+            'has_fcm_token' => $hasFcmToken,
+            'fcm_token_registered' => $tokenRegisteredNow,
+        ];
+    }
+
+    /**
+     * حفظ آخر إحداثيات معروفة للفني (من قوائم الطلبات أو التوفر أو تسجيل الدخول).
+     *
+     * @param User $technician
+     * @param array<string, mixed> $input
+     */
+    public function rememberTechnicianLocation(User $technician, array $input): void
+    {
+        if (!(bool) $technician->is_technician) {
+            return;
+        }
+
+        $rawLat = $input['lat'] ?? $input['latitude'] ?? null;
+        $rawLng = $input['long'] ?? $input['lng'] ?? $input['longitude'] ?? null;
+
+        if (!is_numeric($rawLat) || !is_numeric($rawLng)) {
+            return;
+        }
+
+        $lat = (float) $rawLat;
+        $lng = (float) $rawLng;
+
+        if ($lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) {
+            return;
+        }
+
+        Cache::forever("technician_last_location_{$technician->id}", [
+            'latitude' => $lat,
+            'longitude' => $lng,
+            'updated_at' => now()->toIso8601String(),
+        ]);
+
+        if (Schema::hasColumn('users', 'latitude') && Schema::hasColumn('users', 'longitude')) {
+            $payload = [
+                'latitude' => $lat,
+                'longitude' => $lng,
+            ];
+            if (Schema::hasColumn('users', 'location_updated_at')) {
+                $payload['location_updated_at'] = now();
+            }
+            $technician->forceFill($payload)->saveQuietly();
+        }
+    }
+
+    /**
+     * إرجاع آخر إحداثيات معروفة للفني إن وُجدت.
+     *
+     * @param User $technician
+     * @return array{latitude: float, longitude: float}|null
+     */
+    public function technicianLastLocation(User $technician): ?array
+    {
+        if ($technician->latitude !== null && $technician->longitude !== null) {
+            return [
+                'latitude' => (float) $technician->latitude,
+                'longitude' => (float) $technician->longitude,
+            ];
+        }
+
+        $cached = Cache::get("technician_last_location_{$technician->id}");
+        if (is_array($cached) && isset($cached['latitude'], $cached['longitude'])) {
+            return [
+                'latitude' => (float) $cached['latitude'],
+                'longitude' => (float) $cached['longitude'],
+            ];
+        }
+
+        return null;
     }
 
     /**

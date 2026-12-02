@@ -1303,5 +1303,11 @@
     "This provider has no active services assigned yet.": "لا توجد خدمات نشطة مضافة لمزود الخدمة هذا حتى الآن.",
     "Unable to load provider services. Please try again.": "تعذر تحميل خدمات مزود الخدمة. يرجى المحاولة مرة أخرى.",
     "Please select at least one service for the technician.": "يرجى اختيار خدمة واحدة على الأقل للفني.",
-    "Choose only active services offered by the selected provider.": "اختر خدمات نشطة يقدمها مزود الخدمة المحدد فقط."
+    "Choose only active services offered by the selected provider.": "اختر خدمات نشطة يقدمها مزود الخدمة المحدد فقط.",
+    "Auto-assigned to nearest technician :technician (:provider) at :distance km.": "تم التعيين التلقائي لأقرب فني :technician (:provider) على بُعد :distance كم.",
+    "Auto-assigned to technician :technician (:provider).": "تم التعيين التلقائي للفني :technician (:provider).",
+    "Emergency request declined and reassigned to the next nearest technician.": "تم رفض بلاغ الطوارئ وإعادة تعيينه تلقائياً لثاني أقرب فني.",
+    "Notification not found.": "الإشعار غير موجود.",
+    "Notification marked as read.": "تم تحديد الإشعار كمقروء بنجاح.",
+    "All notifications marked as read.": "تم تحديد جميع الإشعارات كمقروءة بنجاح."
 }

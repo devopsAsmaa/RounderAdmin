@@ -24,6 +24,7 @@ use App\Modules\Bookings\Events\BookingsChanged;
 use App\Modules\Bookings\Enums\Operation;
 use App\Modules\Notifications\Models\ResidentNotification;
 use App\Modules\Notifications\Models\NotificationType;
+use App\Modules\Notifications\Services\TechnicianNotificationService;
 use App\Services\SimpleXlsxGenerator;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -385,6 +386,7 @@ class AdminServiceOrderAdminService
         
         $targetStatus = BookingStatus::query()->where('id', $data['booking_status_id'])->first();
       $previousStatusId = (int) $booking->booking_status_id;
+        $previousTechnicianId = $booking->technician_id ? (int) $booking->technician_id : null;
         $assignment = BookingProviderAssignment::query()->where('booking_id', $bookingId)->first();
         $providerId = $data['provider_profile_id'] ?? $assignment?->provider_profile_id;
         $hasTechnician = array_key_exists('technician_id', $data);
@@ -420,7 +422,7 @@ class AdminServiceOrderAdminService
             throw ValidationException::withMessages(['gross_amount' => __('Assign a provider and enter the final amount before completing this booking.')]);
         }
 
-        DB::transaction(function () use ($input, $actor, $booking, $bookingId, $data, $targetStatus, $providerId, $contract, $assignment, $previousStatusId, $hasTechnician, $technicianId) {
+        DB::transaction(function () use ($input, $actor, $booking, $bookingId, $data, $targetStatus, $providerId, $contract, $assignment, $previousStatusId, $previousTechnicianId, $hasTechnician, $technicianId) {
             if ($providerId && $contract) {
                 $providerUserId = ProviderProfile::query()->where('id', $providerId)->value('user_id');
                 BookingProviderAssignment::query()->updateOrCreate(
@@ -496,6 +498,16 @@ class AdminServiceOrderAdminService
             if ($targetStatus->code === BookingStatusCode::Completed->value && $providerId && $contract) {
                 $this->commissions->record(CommissionSource::Booking, $bookingId, $contract,
                     (int) $providerId, (float) $data['gross_amount'], $actor?->id);
+            }
+
+            if ($hasTechnician && $technicianId && $previousTechnicianId !== (int) $technicianId) {
+                $assignedTechId = (int) $technicianId;
+                DB::afterCommit(function () use ($bookingId, $assignedTechId): void {
+                    $freshBooking = Booking::query()->find($bookingId);
+                    if ($freshBooking) {
+                        app(TechnicianNotificationService::class)->notifyBookingAssigned($freshBooking, $assignedTechId);
+                    }
+                });
             }
         });
 

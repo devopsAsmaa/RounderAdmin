@@ -10,10 +10,12 @@ use App\Modules\Emergencies\Enums\Operation;
 use App\Modules\Emergencies\Events\EmergenciesChanged;
 use App\Modules\Emergencies\Models\EmergencyProviderAssignment;
 use App\Modules\Emergencies\Models\EmergencyRequest;
+use App\Modules\Emergencies\Models\EmergencyRequestDecline;
 use App\Modules\Emergencies\Models\EmergencyRequestStatus;
 use App\Modules\Emergencies\Models\EmergencyRequestStatusTranslation;
 use App\Modules\Emergencies\Models\EmergencyRequestUpdate;
 use App\Modules\Identity\Models\User;
+use App\Modules\Identity\Services\ApiAuthService;
 use App\Modules\Notifications\Models\NotificationType;
 use App\Modules\Notifications\Models\ResidentNotification;
 use App\Core\Support\SMS;
@@ -26,6 +28,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -204,6 +207,8 @@ class ApiTechnicianEmergencyService
         $techLng = null;
 
         if ($hasLat && $hasLng) {
+            app(ApiAuthService::class)->rememberTechnicianLocation($actor, $input);
+
             $techLat = (float) ($input['lat'] ?? $input['latitude']);
             $techLng = (float) ($input['long'] ?? $input['lng'] ?? $input['longitude']);
 
@@ -492,11 +497,37 @@ class ApiTechnicianEmergencyService
         $rejectedStatus = $this->getOrCreateEmergencyStatus(EmergencyStatusCode::DelegateRejected->value);
 
         return DB::transaction(function () use ($request, $requestId, $actor, $reason, $rejectedStatus) {
+            if (Schema::hasTable('emergency_request_declines')) {
+                EmergencyRequestDecline::query()->updateOrCreate(
+                    [
+                        'emergency_request_id' => $requestId,
+                        'technician_id' => $actor->id,
+                    ],
+                    [
+                        'reason' => $reason,
+                        'declined_at' => now(),
+                    ]
+                );
+            }
+
+            $declinedIds = Cache::get("emergency_declined_techs_{$requestId}", []);
+            if (!is_array($declinedIds)) {
+                $declinedIds = [];
+            }
+            if (!in_array((int) $actor->id, $declinedIds, true)) {
+                $declinedIds[] = (int) $actor->id;
+                Cache::put("emergency_declined_techs_{$requestId}", $declinedIds, now()->addDays(7));
+            }
+
             $request->update([
                 'status_id' => $rejectedStatus->id,
                 'handled_by' => null,
                 'updated_at' => now(),
             ]);
+
+            EmergencyProviderAssignment::query()
+                ->where('emergency_request_id', $requestId)
+                ->delete();
 
             EmergencyRequestUpdate::query()->create([
                 'emergency_request_id' => $requestId,
@@ -509,14 +540,26 @@ class ApiTechnicianEmergencyService
                 'created_at' => now(),
             ]);
 
+            $reassignment = app(EmergencyAutoAssignmentService::class)->assignIfMatched(
+                $request->fresh(),
+                $declinedIds,
+                true
+            );
+
+            $freshRequest = $request->fresh();
+
             DB::afterCommit(fn () => event(new EmergenciesChanged(Operation::ApiTechnicianEmergencyDecline, $actor?->id)));
 
             return [
                 'status' => true,
-                'message' => __('Emergency request declined and unassigned successfully.'),
+                'message' => $reassignment
+                    ? __('Emergency request declined and reassigned to the next nearest technician.')
+                    : __('Emergency request declined and unassigned successfully.'),
                 'data' => [
                     'emergency_id' => $requestId,
                     'is_assigned' => false,
+                    'reassigned' => $reassignment !== null,
+                    'reassigned_to_technician_id' => $reassignment ? $freshRequest?->handled_by : null,
                     'reason' => $reason,
                 ],
             ];

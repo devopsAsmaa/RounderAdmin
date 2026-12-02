@@ -118,6 +118,15 @@ class EmergencyRequest extends Model
     }
 
     /**
+     * سجل اعتذارات / رفض الفنيين لهذا البلاغ.
+     * @return HasMany
+     */
+    public function declines(): HasMany
+    {
+        return $this->hasMany(EmergencyRequestDecline::class, 'emergency_request_id');
+    }
+
+    /**
      * السجلات التابعة عبر emergency_request_id.
      * @return HasMany
      */

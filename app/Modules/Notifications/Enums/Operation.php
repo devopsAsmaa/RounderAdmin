@@ -4,4 +4,6 @@ namespace App\Modules\Notifications\Enums;
 enum Operation: string
 {
     case ApiNotificationMarkNotificationRead = 'ApiNotificationService.markNotificationRead';
+    case ApiTechnicianNotificationMarkRead = 'TechnicianNotificationService.markRead';
+    case ApiTechnicianNotificationMarkAllRead = 'TechnicianNotificationService.markAllRead';
 }

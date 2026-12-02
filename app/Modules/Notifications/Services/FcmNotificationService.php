@@ -2,6 +2,7 @@
 
 namespace App\Modules\Notifications\Services;
 
+use App\Modules\Identity\Models\User;
 use App\Modules\Notifications\Models\UserDeviceToken;
 use Firebase\JWT\JWT;
 use Illuminate\Support\Facades\Cache;
@@ -26,6 +27,17 @@ class FcmNotificationService
      */
     public function sendToUser(int $userId, string $title, string $body, array $data = []): int
     {
+        $cachedFcmEnabled = Cache::get("user_fcm_enabled_{$userId}");
+        if ($cachedFcmEnabled === false) {
+            return 0;
+        }
+        if ($cachedFcmEnabled === null && Schema::hasColumn('users', 'fcm_enabled')) {
+            $dbFcmEnabled = User::query()->whereKey($userId)->value('fcm_enabled');
+            if ($dbFcmEnabled !== null && !(bool) $dbFcmEnabled) {
+                return 0;
+            }
+        }
+
         if (!Schema::hasTable('user_device_tokens')) {
             return 0;
         }

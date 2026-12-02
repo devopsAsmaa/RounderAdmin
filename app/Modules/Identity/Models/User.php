@@ -59,6 +59,10 @@ class User extends Authenticatable
         'permissions',
         'is_technician',
         'is_available',
+        'fcm_enabled',
+        'latitude',
+        'longitude',
+        'location_updated_at',
     ];
 
     /**
@@ -73,6 +77,10 @@ class User extends Authenticatable
             'permissions' => 'array',
             'is_technician' => 'boolean',
             'is_available' => 'boolean',
+            'fcm_enabled' => 'boolean',
+            'latitude' => 'decimal:8',
+            'longitude' => 'decimal:8',
+            'location_updated_at' => 'datetime:Y-m-d H:i:s',
             'email_verified_at' => 'datetime:Y-m-d H:i:s',
             'deleted_at' => 'datetime',
             'password' => 'hashed',

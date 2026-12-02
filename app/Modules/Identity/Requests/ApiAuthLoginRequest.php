@@ -24,10 +24,15 @@ class ApiAuthLoginRequest extends PublicRequest
             $cleaned = '0' . $cleaned;
         }
 
-        $this->merge([
+        $payload = [
             'mobile' => $cleaned,
             'phone' => $cleaned,
-        ]);
+        ];
+        if (!$this->has('fcm_token') && $this->has('device_token')) {
+            $payload['fcm_token'] = $this->input('device_token');
+        }
+
+        $this->merge($payload);
     }
 
     /**
@@ -40,6 +45,10 @@ class ApiAuthLoginRequest extends PublicRequest
         return [
             'mobile' => ['required', 'string', 'regex:/^05[0-9]{8}$/'],
             'password' => ['required', 'string', 'max:72'],
+            'fcm_token' => ['nullable', 'string', 'min:10', 'max:4096'],
+            'platform' => ['nullable', 'string', 'in:android,ios,web'],
+            'device_id' => ['nullable', 'string', 'max:120'],
+            'fcm_enabled' => ['nullable', 'boolean'],
         ];
     }
 

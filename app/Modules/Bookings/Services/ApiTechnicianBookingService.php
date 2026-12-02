@@ -17,6 +17,7 @@ use App\Modules\Emergencies\Enums\EmergencyStatusCode;
 use App\Modules\Emergencies\Models\EmergencyRequest;
 use App\Modules\Emergencies\Services\ApiTechnicianEmergencyService;
 use App\Modules\Identity\Models\User;
+use App\Modules\Identity\Services\ApiAuthService;
 use App\Modules\Identity\Services\SMS;
 use App\Modules\Notifications\Models\NotificationType;
 use App\Modules\Notifications\Models\ResidentNotification;
@@ -201,6 +202,8 @@ class ApiTechnicianBookingService
         $techLng = null;
 
         if ($hasLat && $hasLng) {
+            app(ApiAuthService::class)->rememberTechnicianLocation($actor, $input);
+
             $techLat = (float) ($input['lat'] ?? $input['latitude']);
             $techLng = (float) ($input['long'] ?? $input['lng'] ?? $input['longitude']);
 

@@ -28,6 +28,10 @@ class ApiTechnicianLoginRequest extends PublicRequest
                 'phone' => $cleaned,
             ]);
         }
+
+        if (!$this->has('fcm_token') && $this->has('device_token')) {
+            $this->merge(['fcm_token' => $this->input('device_token')]);
+        }
     }
 
     /**
@@ -43,6 +47,12 @@ class ApiTechnicianLoginRequest extends PublicRequest
             'fcm_token' => ['nullable', 'string', 'min:10', 'max:4096'],
             'platform' => ['nullable', 'string', 'in:android,ios,web'],
             'device_id' => ['nullable', 'string', 'max:120'],
+            'fcm_enabled' => ['nullable', 'boolean'],
+            'lat' => ['nullable', 'numeric', 'between:-90,90'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'long' => ['nullable', 'numeric', 'between:-180,180'],
+            'lng' => ['nullable', 'numeric', 'between:-180,180'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
         ];
     }
 

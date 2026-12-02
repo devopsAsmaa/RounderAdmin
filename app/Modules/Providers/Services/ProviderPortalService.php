@@ -1036,6 +1036,7 @@ class ProviderPortalService
         DB::transaction(function () use ($orders, $profile, $actor, $targetStatus, $hasTechnician, $techId, $note, $input) {
             foreach ($orders as $booking) {
                 if ($hasTechnician) {
+                    $previousTechId = $booking->technician_id ? (int) $booking->technician_id : null;
                     if ($techId === null) {
                         $booking->update(['technician_id' => null]);
                     } else {
@@ -1043,6 +1044,17 @@ class ProviderPortalService
                             ->where('users.id', $techId)->exists();
                         if ($isEligible) {
                             $booking->update(['technician_id' => $techId]);
+                            if ($previousTechId !== (int) $techId) {
+                                $bookingId = (int) $booking->id;
+                                $assignedTechId = (int) $techId;
+                                DB::afterCommit(function () use ($bookingId, $assignedTechId): void {
+                                    $freshBooking = Booking::query()->find($bookingId);
+                                    if ($freshBooking) {
+                                        app(\App\Modules\Notifications\Services\TechnicianNotificationService::class)
+                                            ->notifyBookingAssigned($freshBooking, $assignedTechId);
+                                    }
+                                });
+                            }
                         }
                     }
                 }
@@ -1392,7 +1404,19 @@ class ProviderPortalService
                 }
             }
 
+            $previousTechId = $booking->technician_id ? (int) $booking->technician_id : null;
             $booking->update(['technician_id' => $technicianId]);
+
+            if ($technicianId !== null && $previousTechId !== (int) $technicianId) {
+                $assignedTechId = (int) $technicianId;
+                DB::afterCommit(function () use ($bookingId, $assignedTechId): void {
+                    $freshBooking = Booking::query()->find($bookingId);
+                    if ($freshBooking) {
+                        app(\App\Modules\Notifications\Services\TechnicianNotificationService::class)
+                            ->notifyBookingAssigned($freshBooking, $assignedTechId);
+                    }
+                });
+            }
         });
     }
 

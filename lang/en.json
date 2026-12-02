@@ -1148,5 +1148,11 @@
     "This provider has no active services assigned yet.": "This provider has no active services assigned yet.",
     "Unable to load provider services. Please try again.": "Unable to load provider services. Please try again.",
     "Please select at least one service for the technician.": "Please select at least one service for the technician.",
-    "Choose only active services offered by the selected provider.": "Choose only active services offered by the selected provider."
+    "Choose only active services offered by the selected provider.": "Choose only active services offered by the selected provider.",
+    "Auto-assigned to nearest technician :technician (:provider) at :distance km.": "Auto-assigned to nearest technician :technician (:provider) at :distance km.",
+    "Auto-assigned to technician :technician (:provider).": "Auto-assigned to technician :technician (:provider).",
+    "Emergency request declined and reassigned to the next nearest technician.": "Emergency request declined and reassigned to the next nearest technician.",
+    "Notification not found.": "Notification not found.",
+    "Notification marked as read.": "Notification marked as read.",
+    "All notifications marked as read.": "All notifications marked as read."
 }
