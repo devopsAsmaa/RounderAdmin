@@ -309,7 +309,7 @@ class ApiBookingService
      * @param ?User $actor
      * @return array<string, mixed>
      */
-    public function serviceProviders(array|int|null $input = null, ?User $actor = null): array
+    public function serviceProvidersOld(array|int|null $input = null, ?User $actor = null): array
     {
         if (is_int($input)) {
             $input = ['service_id' => $input];
@@ -393,6 +393,72 @@ class ApiBookingService
 
         return ['data' => $providers];
     }
+    public function serviceProviders(array|int|null $input = null, ?User $actor = null): array
+{
+    if (is_int($input)) {
+        $input = ['service_id' => $input];
+    } else {
+        $input = (array) $input;
+    }
+
+    $serviceId = !empty($input['service_id']) ? (int) $input['service_id'] : null;
+    $subServiceRaw = $input['sub_service'] ?? $input['sub_service_id'] ?? $input['sub_services_id'] ?? null;
+    $homeId = !empty($input['home_id']) ? (int) $input['home_id'] : null;
+
+    $subServiceId = null;
+    if (!empty($subServiceRaw)) {
+        if (is_numeric($subServiceRaw)) {
+            $subServiceId = (int) $subServiceRaw;
+        } else {
+            $subServiceId = SubService::where('code', $subServiceRaw)->value('id');
+        }
+    }
+
+    // من غير خدمة فرعية مفيش سعر نرجعه
+    if (!$subServiceId) {
+        return ['data' => null];
+    }
+
+    // لو الخدمة الرئيسية اتبعتت، لازم الخدمة الفرعية تكون تابعة لها
+    $subServiceServiceId = SubService::where('id', $subServiceId)->value('service_id');
+    if (!$subServiceServiceId || ($serviceId && $serviceId !== (int) $subServiceServiceId)) {
+        return ['data' => null];
+    }
+
+    $cityId = !empty($input['city_id']) ? (int) $input['city_id'] : null;
+    if (!$cityId && $homeId) {
+        $cityId = Home::where('id', $homeId)->value('city_id');
+    } elseif (!$cityId && $actor) {
+        $cityId = ResidentHome::with('home')
+            ->where('user_id', $actor->id)
+            ->orderByDesc('is_primary')
+            ->first()?->home?->city_id;
+    }
+
+    // السعر المعتمد والنشط للخدمة الفرعية (مع مطابقة المدينة إن وُجدت)
+    $priceRecord = SubServicePrice::query()
+        ->where('sub_service_id', $subServiceId)
+        ->where('is_active', true)
+        ->where('approval_status', SubServicePrice::APPROVAL_APPROVED)
+        ->where('price', '>', 0)
+        ->when($cityId, fn ($q) => $q->whereHas('cities', fn ($c) => $c->where('cities.id', $cityId)))
+        ->orderByDesc('id')
+        ->first();
+
+    if (!$priceRecord) {
+        return ['data' => null];
+    }
+
+    return [
+        'data' => [
+            'price_id' => $priceRecord->id,
+            'price' => (float) $priceRecord->price,
+            'sub_service_id' => $priceRecord->sub_service_id,
+            'region_id' => $priceRecord->region_id,
+            'city_id' => $cityId,
+        ],
+    ];
+}
 
     /**
      * تنفيذ التغيير داخل معاملة؛ الحدث لا يخرج إلا بعد نجاح الحفظ.

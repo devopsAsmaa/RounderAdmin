@@ -58,16 +58,7 @@
 
     <div class="panel p-3 p-lg-4 mb-4">
         <form method="get" class="row g-2 mb-3 align-items-center">
-            <div class="col-md-3">
-                <select name="provider_profile_id" class="form-select">
-                    <option value="">{{ __('All providers') }}</option>
-                    @foreach($providers as $provider)
-                        <option value="{{ $provider->id }}" @selected(($filters['provider_profile_id'] ?? null) == $provider->id)>
-                            {{ $provider->company_name }}
-                        </option>
-                    @endforeach
-                </select>
-            </div>
+            
             <div class="col-md-2">
                 <select name="service_id" class="form-select">
                     <option value="">{{ __('All services') }}</option>
@@ -121,7 +112,7 @@
                     <i class="fa-solid fa-filter"></i>
                 </button>
             </div>
-            @if(!empty($filters['provider_profile_id']) || !empty($filters['service_id']) || !empty($filters['region_id']) || !empty($filters['search']) || (!empty($filters['status']) && $filters['status'] !== 'all') || (!empty($filters['approval_status']) && $filters['approval_status'] !== 'all'))
+            @if( !empty($filters['service_id']) || !empty($filters['region_id']) || !empty($filters['search']) || (!empty($filters['status']) && $filters['status'] !== 'all') || (!empty($filters['approval_status']) && $filters['approval_status'] !== 'all'))
             <div class="col-12 mt-2">
                 <a href="{{ route('admin.prices.index') }}" class="btn btn-sm btn-outline-secondary">
                     <i class="fa-solid fa-xmark me-1"></i> {{ __('Clear') }}
@@ -135,7 +126,6 @@
                 <thead>
                     <tr>
                         <th style="width: 60px;">#</th>
-                        <th>{{ __('Provider') }}</th>
                         <th>{{ __('Service') }}</th>
                         <th>{{ __('Sub service') }}</th>
                         <th>{{ __('Region and cities') }}</th>
@@ -159,12 +149,7 @@
                         @endphp
                         <tr>
                             <td class="text-muted">{{ ($prices->firstItem() ?? 1) + $loop->index }}</td>
-                            <td>
-                                <div class="fw-semibold">{{ $priceItem->provider?->company_name ?? '—' }}</div>
-                                @if($priceItem->provider?->user?->name)
-                                    <small class="text-secondary">{{ $priceItem->provider->user->name }}</small>
-                                @endif
-                            </td>
+                        
                             <td>{{ $serviceName ?? '—' }}</td>
                             <td>
                                 <span class="fw-semibold text-primary">{{ $subName ?? '—' }}</span>

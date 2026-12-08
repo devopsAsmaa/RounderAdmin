@@ -16,7 +16,7 @@
                 <i class="fa-solid fa-tags text-rounder-orange"></i>
                 <span>{{ __('Add price') }}</span>
             </h1>
-            <p class="text-secondary mb-0 small">{{ __('Configure service pricing by provider, sub-service, and covered geographic cities.') }}</p>
+            <p class="text-secondary mb-0 small">{{ __('Configure service pricing by sub-service and covered geographic cities.') }}</p>
         </div>
     </div>
 
@@ -27,38 +27,30 @@
             @csrf
 
             <div class="row g-3">
-                {{-- 1. مزود الخدمة --}}
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold">
-                        <i class="fa-solid fa-user-tie text-primary me-1"></i> {{ __('Provider') }} <span class="text-danger">*</span>
-                    </label>
-                    <select name="provider_profile_id" id="providerSelect" class="form-select @error('provider_profile_id') is-invalid @enderror" required>
-                        <option value="">-- {{ __('Select provider') }} --</option>
-                        @foreach($providers as $provider)
-                            <option value="{{ $provider->id }}" @selected(old('provider_profile_id') == $provider->id)>
-                                {{ $provider->company_name }}
-                            </option>
-                        @endforeach
-                    </select>
-                    @error('provider_profile_id')
-                        <div class="invalid-feedback">{{ $message }}</div>
-                    @enderror
-                </div>
-
-                {{-- 2. الخدمة الرئيسية --}}
+                {{-- 1. الخدمة الرئيسية --}}
                 <div class="col-md-6">
                     <label class="form-label fw-semibold">
                         <i class="fa-solid fa-screwdriver-wrench text-primary me-1"></i> {{ __('Service') }} <span class="text-danger">*</span>
                     </label>
-                    <select name="service_id" id="serviceSelect" class="form-select @error('service_id') is-invalid @enderror" required disabled>
-                        <option value="">-- {{ __('Select provider first') }} --</option>
+                    <select name="service_id" id="serviceSelect" class="form-select @error('service_id') is-invalid @enderror" required>
+                        <option value="">-- {{ __('Select service') }} --</option>
+                        @foreach($services as $service)
+                            @php
+                                $sName = $service->translations->firstWhere('locale', $locale)?->name
+                                    ?? $service->translations->firstWhere('locale', 'ar')?->name
+                                    ?? $service->code;
+                            @endphp
+                            <option value="{{ $service->id }}" @selected(old('service_id') == $service->id)>
+                                {{ $sName }}
+                            </option>
+                        @endforeach
                     </select>
                     @error('service_id')
                         <div class="invalid-feedback">{{ $message }}</div>
                     @enderror
                 </div>
 
-                {{-- 3. الخدمة الفرعية --}}
+                {{-- 2. الخدمة الفرعية --}}
                 <div class="col-md-6">
                     <label class="form-label fw-semibold">
                         <i class="fa-solid fa-list-check text-primary me-1"></i> {{ __('Sub service') }} <span class="text-danger">*</span>
@@ -71,7 +63,7 @@
                     @enderror
                 </div>
 
-                {{-- 4. المنطقة --}}
+                {{-- 3. المنطقة --}}
                 <div class="col-md-6">
                     <label class="form-label fw-semibold">
                         <i class="fa-solid fa-map text-primary me-1"></i> {{ __('Region') }} <span class="text-danger">*</span>
@@ -91,6 +83,20 @@
                     </select>
                     @error('region_id')
                         <div class="invalid-feedback">{{ $message }}</div>
+                    @enderror
+                </div>
+
+                {{-- 4. السعر --}}
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold">
+                        <i class="fa-solid fa-coins text-warning me-1"></i> {{ __('Price') }} ({{ __('SAR') }}) <span class="text-danger">*</span>
+                    </label>
+                    <div class="input-group">
+                        <input type="number" step="0.01" min="0" max="999999.99" name="price" value="{{ old('price') }}" class="form-control @error('price') is-invalid @enderror" placeholder="0.00" required>
+                        <span class="input-group-text">{{ __('SAR') }}</span>
+                    </div>
+                    @error('price')
+                        <div class="invalid-feedback d-block">{{ $message }}</div>
                     @enderror
                 </div>
 
@@ -145,21 +151,7 @@
                     </div>
                 </div>
 
-                {{-- 6. السعر --}}
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold">
-                        <i class="fa-solid fa-coins text-warning me-1"></i> {{ __('Price') }} ({{ __('SAR') }}) <span class="text-danger">*</span>
-                    </label>
-                    <div class="input-group">
-                        <input type="number" step="0.01" min="0" max="999999.99" name="price" value="{{ old('price') }}" class="form-control @error('price') is-invalid @enderror" placeholder="0.00" required>
-                        <span class="input-group-text">{{ __('SAR') }}</span>
-                    </div>
-                    @error('price')
-                        <div class="invalid-feedback d-block">{{ $message }}</div>
-                    @enderror
-                </div>
-
-                {{-- 7. الحالة --}}
+                {{-- 6. الحالة --}}
                 <div class="col-md-6">
                     <label class="form-label fw-semibold">
                         <i class="fa-solid fa-toggle-on text-success me-1"></i> {{ __('Status') }}
@@ -189,7 +181,6 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const providerSelect = document.getElementById('providerSelect');
     const serviceSelect = document.getElementById('serviceSelect');
     const subServiceSelect = document.getElementById('subServiceSelect');
     const regionSelect = document.getElementById('regionSelect');
@@ -202,49 +193,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const btnDeselectAll = document.getElementById('btnDeselectAll');
     const citySearchInput = document.getElementById('citySearchInput');
 
-    const oldServiceId = "{{ old('service_id') }}";
     const oldSubServiceId = "{{ old('sub_service_id') }}";
     const oldCityIds = @json(old('city_ids', []));
 
-    let currentCitiesList = [];
-
-    // 1. عند تغيير مزود الخدمة -> جلب خدماته
-    providerSelect.addEventListener('change', function () {
-        const providerId = this.value;
-        serviceSelect.innerHTML = '<option value="">-- {{ __('Select service') }} --</option>';
-        subServiceSelect.innerHTML = '<option value="">-- {{ __('Select service first') }} --</option>';
-        subServiceSelect.disabled = true;
-
-        if (!providerId) {
-            serviceSelect.disabled = true;
-            return;
-        }
-
-        serviceSelect.disabled = true;
-        fetch(`{{ url('admin/prices/ajax/provider-services') }}/${providerId}`)
-            .then(res => res.json())
-            .then(services => {
-                serviceSelect.innerHTML = '<option value="">-- {{ __('Select service') }} --</option>';
-                services.forEach(s => {
-                    const opt = document.createElement('option');
-                    opt.value = s.id;
-                    opt.textContent = s.name;
-                    if (oldServiceId && s.id == oldServiceId) {
-                        opt.selected = true;
-                    }
-                    serviceSelect.appendChild(opt);
-                });
-                serviceSelect.disabled = false;
-                if (serviceSelect.value) {
-                    serviceSelect.dispatchEvent(new Event('change'));
-                }
-            })
-            .catch(() => {
-                serviceSelect.disabled = false;
-            });
-    });
-
-    // 2. عند تغيير الخدمة الرئيسية -> جلب الخدمات الفرعية
+    // 1. عند تغيير الخدمة الرئيسية -> جلب الخدمات الفرعية
     serviceSelect.addEventListener('change', function () {
         const serviceId = this.value;
         subServiceSelect.innerHTML = '<option value="">-- {{ __('Select sub service') }} --</option>';
@@ -263,7 +215,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     const opt = document.createElement('option');
                     opt.value = sub.id;
                     opt.textContent = sub.name;
-                    if (oldSubServiceId && sub.id == oldSubSubIdFallback(oldSubServiceId, sub.id)) {
+                    if (oldSubServiceId && String(sub.id) === String(oldSubServiceId)) {
                         opt.selected = true;
                     }
                     subServiceSelect.appendChild(opt);
@@ -275,15 +227,10 @@ document.addEventListener('DOMContentLoaded', function () {
             });
     });
 
-    function oldSubSubIdFallback(oldVal, currentVal) {
-        return oldVal == currentVal ? currentVal : null;
-    }
-
-    // 3. عند تغيير المنطقة -> جلب المدن وتحديد الكل افتراضياً
+    // 2. عند تغيير المنطقة -> جلب المدن وتحديد الكل افتراضياً
     regionSelect.addEventListener('change', function () {
         const regionId = this.value;
         citiesContainer.innerHTML = '';
-        currentCitiesList = [];
         updateCitiesCount();
 
         if (!regionId) {
@@ -304,7 +251,6 @@ document.addEventListener('DOMContentLoaded', function () {
             .then(res => res.json())
             .then(cities => {
                 citiesLoading.classList.add('d-none');
-                currentCitiesList = cities;
                 renderCities(cities);
                 btnSelectAll.disabled = false;
                 btnDeselectAll.disabled = false;
@@ -325,25 +271,27 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         cities.forEach(city => {
-            const isSelected = oldCityIds.length > 0 
+            const isSelected = oldCityIds.length > 0
                 ? oldCityIds.includes(String(city.id)) || oldCityIds.includes(Number(city.id))
-                : true; // افتراضياً: محدد للكل!
+                : true;
 
             const chip = document.createElement('div');
-            chip.className = `city-chip badge rounded-pill px-3 py-2 d-inline-flex align-items-center gap-2 border ${isSelected ? 'bg-primary text-white border-primary' : 'bg-light text-secondary border-secondary'}`;
+            chip.className = 'city-chip badge rounded-pill px-3 py-2 d-inline-flex align-items-center gap-2 border';
             chip.style.cursor = 'pointer';
             chip.dataset.id = city.id;
             chip.dataset.name = city.name.toLowerCase();
 
             chip.innerHTML = `
                 <span class="city-name">${city.name}</span>
-                <i class="fa-solid ${isSelected ? 'fa-xmark' : 'fa-plus'} remove-icon ms-1" style="font-size: 0.85rem;"></i>
-                <input type="checkbox" value="${city.id}" ${isSelected ? 'checked' : ''} class="d-none city-checkbox">
+                <i class="fa-solid remove-icon ms-1" style="font-size: 0.85rem;"></i>
+                <input type="checkbox" value="${city.id}" class="d-none city-checkbox">
             `;
+            setChipState(chip, isSelected);
 
-            // عند النقر على البطاقة أو علامة (x): تبديل الحالة
             chip.addEventListener('click', function () {
-                toggleCity(chip);
+                const checkbox = chip.querySelector('.city-checkbox');
+                setChipState(chip, !checkbox.checked);
+                updateCitiesCount();
             });
 
             citiesContainer.appendChild(chip);
@@ -352,50 +300,27 @@ document.addEventListener('DOMContentLoaded', function () {
         updateCitiesCount();
     }
 
-    function toggleCity(chip) {
+    function setChipState(chip, selected) {
         const checkbox = chip.querySelector('.city-checkbox');
         const icon = chip.querySelector('.remove-icon');
-        checkbox.checked = !checkbox.checked;
-
-        if (checkbox.checked) {
-            chip.classList.remove('bg-light', 'text-secondary', 'border-secondary');
-            chip.classList.add('bg-primary', 'text-white', 'border-primary');
-            icon.classList.remove('fa-plus');
-            icon.classList.add('fa-xmark');
-        } else {
-            chip.classList.remove('bg-primary', 'text-white', 'border-primary');
-            chip.classList.add('bg-light', 'text-secondary', 'border-secondary');
-            icon.classList.remove('fa-xmark');
-            icon.classList.add('fa-plus');
-        }
-        updateCitiesCount();
+        checkbox.checked = selected;
+        chip.classList.toggle('bg-primary', selected);
+        chip.classList.toggle('text-white', selected);
+        chip.classList.toggle('border-primary', selected);
+        chip.classList.toggle('bg-light', !selected);
+        chip.classList.toggle('text-secondary', !selected);
+        chip.classList.toggle('border-secondary', !selected);
+        icon.classList.toggle('fa-xmark', selected);
+        icon.classList.toggle('fa-plus', !selected);
     }
 
-    // زر تحديد الكل
     btnSelectAll.addEventListener('click', function () {
-        citiesContainer.querySelectorAll('.city-chip').forEach(chip => {
-            const checkbox = chip.querySelector('.city-checkbox');
-            const icon = chip.querySelector('.remove-icon');
-            checkbox.checked = true;
-            chip.classList.remove('bg-light', 'text-secondary', 'border-secondary');
-            chip.classList.add('bg-primary', 'text-white', 'border-primary');
-            icon.classList.remove('fa-plus');
-            icon.classList.add('fa-xmark');
-        });
+        citiesContainer.querySelectorAll('.city-chip').forEach(chip => setChipState(chip, true));
         updateCitiesCount();
     });
 
-    // زر إلغاء تحديد الكل
     btnDeselectAll.addEventListener('click', function () {
-        citiesContainer.querySelectorAll('.city-chip').forEach(chip => {
-            const checkbox = chip.querySelector('.city-checkbox');
-            const icon = chip.querySelector('.remove-icon');
-            checkbox.checked = false;
-            chip.classList.remove('bg-primary', 'text-white', 'border-primary');
-            chip.classList.add('bg-light', 'text-secondary', 'border-secondary');
-            icon.classList.remove('fa-xmark');
-            icon.classList.add('fa-plus');
-        });
+        citiesContainer.querySelectorAll('.city-chip').forEach(chip => setChipState(chip, false));
         updateCitiesCount();
     });
 
@@ -403,30 +328,22 @@ document.addEventListener('DOMContentLoaded', function () {
     citySearchInput.addEventListener('input', function () {
         const term = this.value.trim().toLowerCase();
         citiesContainer.querySelectorAll('.city-chip').forEach(chip => {
-            const name = chip.dataset.name;
-            if (!term || name.includes(term)) {
-                chip.classList.remove('d-none');
-            } else {
-                chip.classList.add('d-none');
-            }
+            chip.classList.toggle('d-none', !!term && !chip.dataset.name.includes(term));
         });
     });
 
     function updateCitiesCount() {
-        const checked = citiesContainer.querySelectorAll('.city-checkbox:checked').length;
-        selectedCitiesCount.textContent = checked;
+        selectedCitiesCount.textContent = citiesContainer.querySelectorAll('.city-checkbox:checked').length;
     }
 
-    const priceForm = document.getElementById('priceForm');
-    priceForm.addEventListener('submit', function (e) {
+    document.getElementById('priceForm').addEventListener('submit', function (e) {
         if (!regionSelect.value) {
             e.preventDefault();
             alert('{{ __('Please select a region.') }}');
             return false;
         }
 
-        const checkedBoxes = citiesContainer.querySelectorAll('.city-checkbox:checked');
-        const ids = Array.from(checkedBoxes).map(cb => parseInt(cb.value));
+        const ids = Array.from(citiesContainer.querySelectorAll('.city-checkbox:checked')).map(cb => parseInt(cb.value));
         if (ids.length === 0) {
             e.preventDefault();
             alert('{{ __('Please select at least one city.') }}');
@@ -436,8 +353,8 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     // تشغيل تلقائي في حال وجود قيم قديمة (old inputs)
-    if (providerSelect.value) {
-        providerSelect.dispatchEvent(new Event('change'));
+    if (serviceSelect.value) {
+        serviceSelect.dispatchEvent(new Event('change'));
     }
     if (regionSelect.value) {
         regionSelect.dispatchEvent(new Event('change'));
