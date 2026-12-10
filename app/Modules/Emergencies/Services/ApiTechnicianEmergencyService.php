@@ -357,25 +357,17 @@ class ApiTechnicianEmergencyService
             ]);
 
             if ($request->resident_id) {
-                $typeId = NotificationType::query()->where('code', 'emergency_status_changed')->value('id')
-                    ?? NotificationType::query()->where('code', 'booking_status_changed')->value('id');
-
-                if ($typeId) {
-                    $locale = app()->getLocale();
-                    $statusName = $statusModel->translations->firstWhere('locale', $locale)?->name ?? $statusModel->code;
-                    ResidentNotification::query()->create([
-                        'user_id' => $request->resident_id,
-                        'notification_type_id' => $typeId,
-                        'reference_type' => 'emergency',
-                        'reference_id' => $requestId,
-                        'title' => __('Emergency request update'),
-                        'body' => __('Your emergency request :ref status is now: :status', [
-                            'ref' => $request->reference,
-                            'status' => $statusName,
-                        ]),
-                        'read_at' => null,
-                    ]);
-                }
+                $residentNotifSvc = app(\App\Modules\Notifications\Services\ResidentNotificationService::class);
+                $residentLocale = $residentNotifSvc->resolveResidentLocale($request->resident);
+                $statusName = $statusModel->translations->firstWhere('locale', $residentLocale)?->name ?? $statusModel->code;
+                $residentNotifSvc->notifyEmergencyStatusChanged(
+                    $request,
+                    __('Emergency request update', [], $residentLocale),
+                    __('Your emergency request :ref status is now: :status', [
+                        'ref' => $request->reference,
+                        'status' => $statusName,
+                    ], $residentLocale)
+                );
             }
 
             if ($targetStatus === EmergencyStatusCode::OnTheWay->value) {
@@ -635,20 +627,13 @@ class ApiTechnicianEmergencyService
             ]);
 
             if ($request->resident_id) {
-                $typeId = NotificationType::query()->where('code', 'emergency_status_changed')->value('id')
-                    ?? NotificationType::query()->where('code', 'booking_status_changed')->value('id');
-
-                if ($typeId) {
-                    ResidentNotification::query()->create([
-                        'user_id' => $request->resident_id,
-                        'notification_type_id' => $typeId,
-                        'reference_type' => 'emergency',
-                        'reference_id' => $requestId,
-                        'title' => __('Technician on the way'),
-                        'body' => __('Technician is on the way for emergency request :ref.', ['ref' => $request->reference]),
-                        'read_at' => null,
-                    ]);
-                }
+                $residentNotifSvc = app(\App\Modules\Notifications\Services\ResidentNotificationService::class);
+                $residentLocale = $residentNotifSvc->resolveResidentLocale($request->resident);
+                $residentNotifSvc->notifyEmergencyStatusChanged(
+                    $request,
+                    __('Technician on the way', [], $residentLocale),
+                    __('Technician is on the way for emergency request :ref.', ['ref' => $request->reference], $residentLocale)
+                );
             }
 
             app(\App\Modules\Notifications\Services\TechnicianOverstayService::class)
@@ -875,22 +860,15 @@ class ApiTechnicianEmergencyService
             ]);
 
             if ($request->resident_id) {
-                $typeId = NotificationType::query()->where('code', 'emergency_status_changed')->value('id')
-                    ?? NotificationType::query()->where('code', 'booking_status_changed')->value('id');
-
-                if ($typeId) {
-                    ResidentNotification::query()->create([
-                        'user_id' => $request->resident_id,
-                        'notification_type_id' => $typeId,
-                        'reference_type' => 'emergency',
-                        'reference_id' => $requestId,
-                        'title' => __('Emergency resolved'),
-                        'body' => __('Your emergency request :ref has been resolved successfully.', [
-                            'ref' => $request->reference,
-                        ]),
-                        'read_at' => null,
-                    ]);
-                }
+                $residentNotifSvc = app(\App\Modules\Notifications\Services\ResidentNotificationService::class);
+                $residentLocale = $residentNotifSvc->resolveResidentLocale($request->resident);
+                $residentNotifSvc->notifyEmergencyStatusChanged(
+                    $request,
+                    __('Emergency resolved', [], $residentLocale),
+                    __('Your emergency request :ref has been resolved successfully.', [
+                        'ref' => $request->reference,
+                    ], $residentLocale)
+                );
             }
 
             app(\App\Modules\Notifications\Services\TechnicianOverstayService::class)

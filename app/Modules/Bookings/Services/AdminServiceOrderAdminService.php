@@ -471,29 +471,21 @@ class AdminServiceOrderAdminService
                 'created_at' => now(),
             ]);
             if ($previousStatusId !== (int) $targetStatus->id && $booking->resident_id) {
-    $statusName = $targetStatus->translations()
-        ->where('locale', app()->getLocale())
-        ->value('name') ?? $targetStatus->code;
+                $residentNotifSvc = app(\App\Modules\Notifications\Services\ResidentNotificationService::class);
+                $residentLocale = $residentNotifSvc->resolveResidentLocale($booking->resident);
+                $statusName = $targetStatus->translations()
+                    ->where('locale', $residentLocale)
+                    ->value('name') ?? $targetStatus->code;
 
-    $typeId = NotificationType::query()
-        ->where('code', 'booking_status_changed')
-        ->value('id');
-
-    if ($typeId) {
-        ResidentNotification::query()->create([
-            'user_id' => $booking->resident_id,
-            'notification_type_id' => $typeId,
-            'reference_type' => 'booking',
-            'reference_id' => $bookingId,
-            'title' => __('Booking status updated'),
-            'body' => __('Your booking #:id is now: :status', [
-                'id' => $bookingId,
-                'status' => $statusName,
-            ]),
-            'read_at' => null,
-        ]);
-    }
-}
+                $residentNotifSvc->notifyBookingStatusChanged(
+                    $booking,
+                    __('Booking status updated', [], $residentLocale),
+                    __('Your booking #:id is now: :status', [
+                        'id' => $bookingId,
+                        'status' => $statusName,
+                    ], $residentLocale)
+                );
+            }
 
             if ($targetStatus->code === BookingStatusCode::Completed->value && $providerId && $contract) {
                 $this->commissions->record(CommissionSource::Booking, $bookingId, $contract,
@@ -523,6 +515,7 @@ class AdminServiceOrderAdminService
                     $freshBooking = Booking::query()->find($bookingId);
                     if ($freshBooking) {
                         app(TechnicianNotificationService::class)->notifyBookingAssigned($freshBooking, $assignedTechId);
+                        app(\App\Modules\Notifications\Services\ResidentNotificationService::class)->notifyTechnicianAssigned($freshBooking, $assignedTechId);
                     }
                 });
             }

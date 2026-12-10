@@ -1052,6 +1052,8 @@ class ProviderPortalService
                                     if ($freshBooking) {
                                         app(\App\Modules\Notifications\Services\TechnicianNotificationService::class)
                                             ->notifyBookingAssigned($freshBooking, $assignedTechId);
+                                        app(\App\Modules\Notifications\Services\ResidentNotificationService::class)
+                                            ->notifyTechnicianAssigned($freshBooking, $assignedTechId);
                                     }
                                 });
                             }
@@ -1414,6 +1416,8 @@ class ProviderPortalService
                     if ($freshBooking) {
                         app(\App\Modules\Notifications\Services\TechnicianNotificationService::class)
                             ->notifyBookingAssigned($freshBooking, $assignedTechId);
+                        app(\App\Modules\Notifications\Services\ResidentNotificationService::class)
+                            ->notifyTechnicianAssigned($freshBooking, $assignedTechId);
                     }
                 });
             }

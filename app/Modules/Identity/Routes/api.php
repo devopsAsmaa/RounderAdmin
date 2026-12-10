@@ -24,6 +24,8 @@ Route::prefix('v1/resident')->middleware(['auth:sanctum', 'resident'])->group(fu
     Route::delete('/account', [\App\Modules\Identity\Controllers\Api\ProfileController::class, 'deleteAccount']);
     Route::put('/mobile', [\App\Modules\Identity\Controllers\Api\ProfileController::class, 'updateMobile'])
         ->middleware('throttle:5,1');
+    Route::post('/device-token', [\App\Modules\Identity\Controllers\Api\AuthController::class, 'updateDeviceToken']);
+   
 });
 
 // مسارات الفني - المصادقة والملف الشخصي

@@ -290,6 +290,9 @@ class EmergencyAutoAssignmentService
             $body,
             $payload
         );
+
+        app(\App\Modules\Notifications\Services\ResidentNotificationService::class)
+            ->notifyEmergencyTechnicianAssigned($emergency, $technicianId);
     }
 
     /**

@@ -26,10 +26,15 @@ class ApiAuthRegisterRequest extends PublicRequest
             $cleaned = '0' . $cleaned;
         }
 
-        $this->merge([
+        $payload = [
             'mobile' => $cleaned,
             'phone' => $cleaned,
-        ]);
+        ];
+        if (!$this->has('fcm_token') && $this->has('device_token')) {
+            $payload['fcm_token'] = $this->input('device_token');
+        }
+
+        $this->merge($payload);
     }
 
     /**
@@ -46,6 +51,10 @@ class ApiAuthRegisterRequest extends PublicRequest
             'email' => ['sometimes', 'nullable', 'string', 'email:rfc', 'max:254', Rule::unique('users', 'email')],
             'password' => ['required', 'string', 'min:6', 'max:72', BookingStatusCode::Confirmed->value],
             'locale' => ['sometimes', Rule::enum(SupportedLocale::class)],
+            'fcm_token' => ['nullable', 'string', 'min:10', 'max:4096'],
+            'platform' => ['nullable', 'string', Rule::in(['android', 'ios', 'web'])],
+            'device_id' => ['nullable', 'string', 'max:120'],
+            'fcm_enabled' => ['nullable', 'boolean'],
         ];
     }
 

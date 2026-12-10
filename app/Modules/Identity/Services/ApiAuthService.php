@@ -59,9 +59,21 @@ class ApiAuthService
             unset($data['mobile']);
         }
 
+        unset($data['fcm_token'], $data['device_token'], $data['platform'], $data['device_id'], $data['fcm_enabled']);
+
         $role = Role::where('code', RoleCode::Resident->value)->firstOrFail();
         $user = User::create($data + ['role_id' => $role->id, 'locale' => $data['locale'] ?? SupportedLocale::Arabic->value]);
-        return ['data' => ['user' => $user->only(['id', 'name', 'email', 'phone', 'locale']) + ['mobile' => $user->phone], 'token' => $user->createToken('rounder-mobile')->plainTextToken]];
+        $fcmFlags = $this->syncLoginFcmState($user, $input);
+
+        return ['data' => [
+            'user' => $user->only(['id', 'name', 'email', 'phone', 'locale']) + [
+                'mobile' => $user->phone,
+                'fcm_enabled' => $fcmFlags['fcm_enabled'],
+                'has_fcm_token' => $fcmFlags['has_fcm_token'],
+                'fcm_token_registered' => $fcmFlags['fcm_token_registered'],
+            ],
+            'token' => $user->createToken('rounder-mobile')->plainTextToken,
+        ]];
     }
 
     /**
@@ -477,6 +489,42 @@ class ApiAuthService
             'status' => true,
             'message' => __('Device token updated successfully.'),
         ];
+    }
+
+    /**
+     * تحديث أو تسجيل رمز إشعارات Firebase للعميل.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function updateUserDeviceToken(array $input, ?User $actor): array
+    {
+        DomainViolation::unless($actor !== null, FailureReason::Unauthorized);
+
+        if (Schema::hasTable('user_device_tokens') && !empty($input['fcm_token'])) {
+            UserDeviceToken::registerToken(
+                $actor->id,
+                (string) $input['fcm_token'],
+                $input['platform'] ?? null,
+                $input['device_id'] ?? null
+            );
+        }
+
+        return [
+            'status' => true,
+            'message' => __('Device token updated successfully.'),
+        ];
+    }
+
+    /**
+     * مزامنة حالة وتوكن Firebase لمستخدم بعد تسجيل الدخول (بما في ذلك الدخول الاجتماعي).
+     *
+     * @param array<string, mixed> $data
+     * @return array{fcm_enabled: bool, has_fcm_token: bool, fcm_token_registered: bool}
+     */
+    public function syncUserFcmState(User $user, array $data): array
+    {
+        return $this->syncLoginFcmState($user, $data);
     }
 
     /**

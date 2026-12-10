@@ -7,6 +7,7 @@ use App\Modules\Identity\Services\ApiAuthService;
 use App\Modules\Identity\Models\User;
 use App\Modules\Identity\Requests\ApiAuthRegisterRequest;
 use App\Modules\Identity\Requests\ApiAuthLoginRequest;
+use App\Modules\Identity\Requests\ApiResidentDeviceTokenRequest;
 use App\Modules\Identity\Requests\ApiSocialLoginRequest;
 use App\Modules\Identity\Requests\ApiAuthLogoutRequest;
 use App\Modules\Identity\Requests\ApiAuthMeRequest;
@@ -56,8 +57,23 @@ class AuthController extends Controller
         ResidentSocialLoginService $socialLogin
     ): \Illuminate\Http\JsonResponse {
         $data = $request->validated();
+        $result = $socialLogin->login($data['provider'], $data['id_token']);
 
-        return response()->json($socialLogin->login($data['provider'], $data['id_token']), 200);
+        $userId = $result['data']['user']['id'] ?? null;
+        if ($userId && (!empty($data['fcm_token']) || array_key_exists('fcm_enabled', $data))) {
+            $user = User::query()->find($userId);
+            if ($user) {
+                $fcmFlags = $this->service->syncUserFcmState($user, $data);
+                $result['data']['user'] = array_merge($result['data']['user'], $fcmFlags);
+            }
+        }
+
+        return response()->json($result, 200);
+    }
+
+    public function updateDeviceToken(ApiResidentDeviceTokenRequest $request): \Illuminate\Http\JsonResponse
+    {
+        return response()->json($this->service->updateUserDeviceToken($request->validated(), $request->user()), 200);
     }
 
     /**

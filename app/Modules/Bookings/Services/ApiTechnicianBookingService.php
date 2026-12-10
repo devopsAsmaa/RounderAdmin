@@ -621,20 +621,14 @@ class ApiTechnicianBookingService
             app(\App\Modules\Notifications\Services\TechnicianOverstayService::class)
                 ->markOrderClosed('booking', $bookingId);
 
-            // إرسال إشعار للساكن باكتمال الخدمة
             if ($booking->resident_id) {
-                $typeId = NotificationType::query()->where('code', 'booking_status_changed')->value('id');
-                if ($typeId) {
-                    ResidentNotification::query()->create([
-                        'user_id' => $booking->resident_id,
-                        'notification_type_id' => $typeId,
-                        'reference_type' => 'booking',
-                        'reference_id' => $bookingId,
-                        'title' => __('Service completed'),
-                        'body' => __('Your order #:id has been completed successfully.', ['id' => $bookingId]),
-                        'read_at' => null,
-                    ]);
-                }
+                $residentNotifSvc = app(\App\Modules\Notifications\Services\ResidentNotificationService::class);
+                $residentLocale = $residentNotifSvc->resolveResidentLocale($booking->resident);
+                $residentNotifSvc->notifyBookingStatusChanged(
+                    $booking,
+                    __('Service completed', [], $residentLocale),
+                    __('Your order #:id has been completed successfully.', ['id' => $bookingId], $residentLocale)
+                );
             }
 
             // حساب العمولة لمزود الخدمة في حال وجود عقد سارٍ
@@ -736,23 +730,17 @@ class ApiTechnicianBookingService
             ]);
 
             if ($booking->resident_id) {
-                $typeId = NotificationType::query()->where('code', 'booking_status_changed')->value('id');
-                if ($typeId) {
-                    $locale = app()->getLocale();
-                    $stageName = $this->formatStageName($statusModel->code, $locale);
-                    ResidentNotification::query()->create([
-                        'user_id' => $booking->resident_id,
-                        'notification_type_id' => $typeId,
-                        'reference_type' => 'booking',
-                        'reference_id' => $bookingId,
-                        'title' => __('Booking status updated'),
-                        'body' => __('Your order #:id status changed to: :status', [
-                            'id' => $bookingId,
-                            'status' => $stageName,
-                        ]),
-                        'read_at' => null,
-                    ]);
-                }
+                $residentNotifSvc = app(\App\Modules\Notifications\Services\ResidentNotificationService::class);
+                $residentLocale = $residentNotifSvc->resolveResidentLocale($booking->resident);
+                $stageName = $this->formatStageName($statusModel->code, $residentLocale);
+                $residentNotifSvc->notifyBookingStatusChanged(
+                    $booking,
+                    __('Booking status updated', [], $residentLocale),
+                    __('Your order #:id status changed to: :status', [
+                        'id' => $bookingId,
+                        'status' => $stageName,
+                    ], $residentLocale)
+                );
             }
 
             if ($statusModel->code === BookingStatusCode::InProgress->value) {
@@ -824,20 +812,13 @@ class ApiTechnicianBookingService
             ]);
 
             if ($booking->resident_id) {
-                $typeId = NotificationType::query()->where('code', 'booking_status_changed')->value('id');
-                if ($typeId) {
-                    $locale = app()->getLocale();
-                    $stageName = $this->formatStageName($acceptedStatus->code, $locale);
-                    ResidentNotification::query()->create([
-                        'user_id' => $booking->resident_id,
-                        'notification_type_id' => $typeId,
-                        'reference_type' => 'booking',
-                        'reference_id' => $bookingId,
-                        'title' => __('Order accepted'),
-                        'body' => __('Your order #:id has been accepted by technician/delegate.', ['id' => $bookingId]),
-                        'read_at' => null,
-                    ]);
-                }
+                $residentNotifSvc = app(\App\Modules\Notifications\Services\ResidentNotificationService::class);
+                $residentLocale = $residentNotifSvc->resolveResidentLocale($booking->resident);
+                $residentNotifSvc->notifyBookingStatusChanged(
+                    $booking,
+                    __('Order accepted', [], $residentLocale),
+                    __('Your order #:id has been accepted by technician/delegate.', ['id' => $bookingId], $residentLocale)
+                );
             }
 
             DB::afterCommit(fn () => event(new BookingsChanged(Operation::ApiTechnicianAcceptOrder, $actor?->id)));
@@ -962,20 +943,13 @@ class ApiTechnicianBookingService
                 ->startMonitoring($actor, $booking->home, 'booking', $bookingId);
 
             if ($booking->resident_id) {
-                $typeId = NotificationType::query()->where('code', 'booking_status_changed')->value('id');
-                if ($typeId) {
-                    $locale = app()->getLocale();
-                    $stageName = $this->formatStageName($inProgressStatus->code, $locale);
-                    ResidentNotification::query()->create([
-                        'user_id' => $booking->resident_id,
-                        'notification_type_id' => $typeId,
-                        'reference_type' => 'booking',
-                        'reference_id' => $bookingId,
-                        'title' => __('Technician started work'),
-                        'body' => __('Technician has started work on order #:id.', ['id' => $bookingId]),
-                        'read_at' => null,
-                    ]);
-                }
+                $residentNotifSvc = app(\App\Modules\Notifications\Services\ResidentNotificationService::class);
+                $residentLocale = $residentNotifSvc->resolveResidentLocale($booking->resident);
+                $residentNotifSvc->notifyBookingStatusChanged(
+                    $booking,
+                    __('Technician started work', [], $residentLocale),
+                    __('Technician has started work on order #:id.', ['id' => $bookingId], $residentLocale)
+                );
             }
 
             DB::afterCommit(function () use ($actor) {

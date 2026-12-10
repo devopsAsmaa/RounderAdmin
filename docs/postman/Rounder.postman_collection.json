@@ -487,7 +487,7 @@
                         },
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"name\": \"{{name}}\",\n  \"mobile\": \"{{mobile}}\",\n  \"password\": \"{{password}}\",\n  \"password_confirmation\": \"{{password}}\",\n  \"email\": \"{{email}}\",\n  \"locale\": \"{{locale}}\"\n}",
+                            "raw": "{\n    \"name\": \"{{name}}\",\n    \"mobile\": \"{{mobile}}\",\n    \"password\": \"{{password}}\",\n    \"password_confirmation\": \"{{password}}\",\n    \"email\": \"{{email}}\",\n    \"locale\": \"{{locale}}\",\n    \"device_token\": \"{{fcm_token}}\",\n    \"platform\": \"android\",\n    \"device_id\": \"{{device_id}}\"\n}",
                             "options": {
                                 "raw": {
                                     "language": "json"
@@ -534,7 +534,7 @@
                         },
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"mobile\": \"{{mobile}}\",\n  \"password\": \"{{password}}\"\n}",
+                            "raw": "{\n    \"mobile\": \"{{mobile}}\",\n    \"password\": \"{{password}}\",\n    \"device_token\": \"{{fcm_token}}\",\n    \"platform\": \"android\",\n    \"device_id\": \"{{device_id}}\"\n}",
                             "options": {
                                 "raw": {
                                     "language": "json"
@@ -688,6 +688,57 @@
                             }
                         }
                     ],
+                    "response": []
+                },
+                {
+                    "name": "POST /resident/device-token",
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json",
+                                "type": "text"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json",
+                                "type": "text"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"fcm_token\": \"{{fcm_token}}\",\n    \"platform\": \"android\",\n    \"device_id\": \"{{device_id}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/api/v1/resident/device-token",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "v1",
+                                "resident",
+                                "device-token"
+                            ]
+                        },
+                        "description": "Register or refresh resident Firebase FCM token. Also supports PUT and /api/v1/resident/fcm-token, and accepts device_token or token aliases."
+                    },
                     "response": []
                 }
             ]
