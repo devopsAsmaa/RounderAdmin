@@ -7,7 +7,6 @@ use App\Modules\Catalog\Models\SubService;
 use App\Modules\Catalog\Models\SubServicePrice;
 use App\Modules\Properties\Models\City;
 use App\Modules\Properties\Models\Region;
-use App\Modules\Providers\Models\ProviderProfile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -15,6 +14,7 @@ use App\Modules\Identity\Models\Admin;
 
 /**
  * قواعد عمل إدارة أسعار الخدمات الفرعية للوحة الإدارة.
+ * التسعير عام لكل خدمة فرعية على مستوى المنطقة والمدن (بدون مزود خدمة).
  */
 class AdminPriceAdminService
 {
@@ -31,16 +31,11 @@ class AdminPriceAdminService
 
         $query = SubServicePrice::query()
             ->with([
-                'provider.user',
                 'subService.translations',
                 'subService.service.translations',
                 'region.translations',
             ])
             ->withCount('cities');
-
-        if (!empty($input['provider_profile_id'])) {
-            $query->where('provider_profile_id', (int) $input['provider_profile_id']);
-        }
 
         if (!empty($input['sub_service_id'])) {
             $query->where('sub_service_id', (int) $input['sub_service_id']);
@@ -70,9 +65,7 @@ class AdminPriceAdminService
         if (!empty($input['search'])) {
             $search = $input['search'];
             $query->where(function ($q) use ($search) {
-                $q->whereHas('provider', function ($p) use ($search) {
-                    $p->where('company_name', 'like', "%{$search}%");
-                })->orWhereHas('subService.translations', function ($st) use ($search) {
+                $q->whereHas('subService.translations', function ($st) use ($search) {
                     $st->where('name', 'like', "%{$search}%");
                 })->orWhereHas('region.translations', function ($rt) use ($search) {
                     $rt->where('name', 'like', "%{$search}%");
@@ -84,26 +77,10 @@ class AdminPriceAdminService
 
         $prices = $query->orderByDesc('id')->paginate(25)->withQueryString();
 
-        $providers = ProviderProfile::query()
-            ->where('is_approved', true)
-            ->orderBy('company_name')
-            ->get();
-
-        $services = Service::query()
-            ->with('translations')
-            ->where('is_active', true)
-            ->get();
-
-        $regions = Region::query()
-            ->with('translations')
-            ->where('is_active', true)
-            ->get();
-
         return [
             'prices' => $prices,
-            'providers' => $providers,
-            'services' => $services,
-            'regions' => $regions,
+            'services' => $this->activeServicesQuery(),
+            'regions' => $this->getActiveRegions(),
             'filters' => $input,
             'locale' => $locale,
         ];
@@ -116,24 +93,14 @@ class AdminPriceAdminService
      */
     public function createData(): array
     {
-        $locale = app()->getLocale();
-
-        $providers = ProviderProfile::query()
-            ->where('is_approved', true)
-            ->with(['services.translations'])
-            ->orderBy('company_name')
-            ->get();
-
-        $regions = Region::query()
-            ->where('is_active', true)
-            ->with(['translations'])
-            ->orderBy('id')
-            ->get();
-
         return [
-            'providers' => $providers,
-            'regions' => $regions,
-            'locale' => $locale,
+            'services' => $this->activeServicesQuery(),
+            'regions' => Region::query()
+                ->where('is_active', true)
+                ->with(['translations'])
+                ->orderBy('id')
+                ->get(),
+            'locale' => app()->getLocale(),
         ];
     }
 
@@ -147,42 +114,19 @@ class AdminPriceAdminService
     public function store(array $input, mixed $actor): SubServicePrice
     {
         return DB::transaction(function () use ($input) {
-            ProviderProfile::query()->whereKey($input['provider_profile_id'])->lockForUpdate()->firstOrFail();
-            $this->ensureCitiesBelongToRegion($input['region_id'], $input['city_ids'] ?? []);
             $cityIds = $input['city_ids'] ?? [];
-            if (!empty($cityIds)) {
-                $conflicting = SubServicePrice::query()
-                    ->where('provider_profile_id', (int) $input['provider_profile_id'])
-                    ->where('sub_service_id', (int) $input['sub_service_id'])
-                    ->whereHas('cities', fn ($q) => $q->whereIn('cities.id', $cityIds))
-                    ->with('region.translations')
-                    ->first();
-
-                if ($conflicting) {
-                    $regionName = $conflicting->region?->translations->firstWhere('locale', app()->getLocale())?->name
-                        ?? $conflicting->region?->translations->firstWhere('locale', 'ar')?->name
-                        ?? $conflicting->region?->code
-                        ?? '';
-
-                    throw ValidationException::withMessages([
-                        'city_ids' => [__('A pricing already exists for this provider and sub-service covering the selected cities (Price #:id:region). Please edit the existing price instead of creating a conflict.', [
-                            'id' => $conflicting->id,
-                            'region' => $regionName ? " - {$regionName}" : '',
-                        ])],
-                    ]);
-                }
-            }
+            $this->ensureCitiesBelongToRegion((int) $input['region_id'], $cityIds);
+            $this->ensureNoConflict((int) $input['sub_service_id'], $cityIds);
 
             $price = SubServicePrice::create([
-                'provider_profile_id' => (int) $input['provider_profile_id'],
                 'sub_service_id' => (int) $input['sub_service_id'],
                 'region_id' => (int) $input['region_id'],
                 'price' => $input['price'],
                 'is_active' => isset($input['is_active']) ? (bool) $input['is_active'] : true,
             ]);
 
-            if (!empty($input['city_ids'])) {
-                $price->cities()->sync($input['city_ids']);
+            if (!empty($cityIds)) {
+                $price->cities()->sync($cityIds);
             }
 
             return $price;
@@ -190,7 +134,7 @@ class AdminPriceAdminService
     }
 
     /**
-     * جلب سجل التسعير مع تفاصيل الخدمة والمزود للتعديل.
+     * جلب سجل التسعير مع تفاصيل الخدمة للتعديل.
      *
      * @param int $priceId
      * @return SubServicePrice
@@ -199,7 +143,6 @@ class AdminPriceAdminService
     {
         return SubServicePrice::query()
             ->with([
-                'provider',
                 'subService.translations',
                 'subService.service.translations',
                 'region.translations',
@@ -222,30 +165,8 @@ class AdminPriceAdminService
             $priceRecord = SubServicePrice::findOrFail($priceId);
 
             $cityIds = $input['city_ids'] ?? null;
-            $this->ensureCitiesBelongToRegion($input['region_id'], $cityIds ?? []);
-            if (!empty($cityIds)) {
-                $conflicting = SubServicePrice::query()
-                    ->where('id', '!=', $priceId)
-                    ->where('provider_profile_id', $priceRecord->provider_profile_id)
-                    ->where('sub_service_id', $priceRecord->sub_service_id)
-                    ->whereHas('cities', fn ($q) => $q->whereIn('cities.id', $cityIds))
-                    ->with('region.translations')
-                    ->first();
-
-                if ($conflicting) {
-                    $regionName = $conflicting->region?->translations->firstWhere('locale', app()->getLocale())?->name
-                        ?? $conflicting->region?->translations->firstWhere('locale', 'ar')?->name
-                        ?? $conflicting->region?->code
-                        ?? '';
-
-                    throw ValidationException::withMessages([
-                        'city_ids' => [__('A pricing already exists for this provider and sub-service covering the selected cities (Price #:id:region). Please edit the existing price instead of creating a conflict.', [
-                            'id' => $conflicting->id,
-                            'region' => $regionName ? " - {$regionName}" : '',
-                        ])],
-                    ]);
-                }
-            }
+            $this->ensureCitiesBelongToRegion((int) $input['region_id'], $cityIds ?? []);
+            $this->ensureNoConflict((int) $priceRecord->sub_service_id, $cityIds ?? [], $priceId);
 
             $dataToUpdate = [
                 'price' => $input['price'],
@@ -299,6 +220,39 @@ class AdminPriceAdminService
         });
     }
 
+    /**
+     * يمنع وجود سعرين لنفس الخدمة الفرعية على نفس المدينة.
+     */
+    private function ensureNoConflict(int $subServiceId, array $cityIds, ?int $ignorePriceId = null): void
+    {
+        if (empty($cityIds)) {
+            return;
+        }
+
+        $conflicting = SubServicePrice::query()
+            ->when($ignorePriceId, fn ($q) => $q->where('id', '!=', $ignorePriceId))
+            ->where('sub_service_id', $subServiceId)
+            ->whereHas('cities', fn ($q) => $q->whereIn('cities.id', $cityIds))
+            ->with('region.translations')
+            ->first();
+
+        if (!$conflicting) {
+            return;
+        }
+
+        $regionName = $conflicting->region?->translations->firstWhere('locale', app()->getLocale())?->name
+            ?? $conflicting->region?->translations->firstWhere('locale', 'ar')?->name
+            ?? $conflicting->region?->code
+            ?? '';
+
+        throw ValidationException::withMessages([
+            'city_ids' => [__('A pricing already exists for this sub-service covering the selected cities (Price #:id:region). Please edit the existing price instead of creating a conflict.', [
+                'id' => $conflicting->id,
+                'region' => $regionName ? " - {$regionName}" : '',
+            ])],
+        ]);
+    }
+
     private function ensureCitiesBelongToRegion(int $regionId, array $cityIds): void
     {
         if (!$cityIds) {
@@ -315,29 +269,14 @@ class AdminPriceAdminService
     }
 
     /**
-     * جلب الخدمات المرتبطة بمزود خدمة محدد.
-     *
-     * @param int $providerProfileId
-     * @return Collection
+     * الخدمات الرئيسية المفعلة مع الترجمات.
      */
-    public function getProviderServices(int $providerProfileId): Collection
+    private function activeServicesQuery(): Collection
     {
-        $provider = ProviderProfile::query()
-            ->with('services.translations')
-            ->findOrFail($providerProfileId);
-
-        $locale = app()->getLocale();
-
-        return $provider->services->map(function ($service) use ($locale) {
-            $name = $service->translations->firstWhere('locale', $locale)?->name
-                ?? $service->translations->firstWhere('locale', 'ar')?->name
-                ?? $service->code;
-
-            return [
-                'id' => $service->id,
-                'name' => $name,
-            ];
-        });
+        return Service::query()
+            ->with('translations')
+            ->where('is_active', true)
+            ->get();
     }
 
     /**
@@ -419,7 +358,6 @@ class AdminPriceAdminService
     {
         $price = SubServicePrice::query()
             ->with([
-                'provider',
                 'subService.translations',
                 'region.translations',
                 'cities.translations',
@@ -439,7 +377,6 @@ class AdminPriceAdminService
             ];
         })->sortBy('name')->values();
 
-        $providerName = $price->provider?->company_name ?? '—';
         $subServiceName = $price->subService?->translations->firstWhere('locale', $locale)?->name
             ?? $price->subService?->translations->firstWhere('locale', 'ar')?->name
             ?? $price->subService?->code;
@@ -449,7 +386,6 @@ class AdminPriceAdminService
 
         return [
             'price_id' => $price->id,
-            'provider_name' => $providerName,
             'sub_service_name' => $subServiceName,
             'region_name' => $regionName,
             'cities_count' => $cities->count(),

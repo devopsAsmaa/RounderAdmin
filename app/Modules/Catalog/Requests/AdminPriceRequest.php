@@ -3,10 +3,11 @@
 namespace App\Modules\Catalog\Requests;
 
 use App\Modules\Catalog\Models\SubServicePrice;
+use App\Modules\Properties\Models\City;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * يتحقق من جميع عمليات أسعار الخدمات الفرعية في لوحة الإدارة (عرض، إنشاء متعدد، تعديل).
+ * يتحقق من جميع عمليات أسعار الخدمات الفرعية في لوحة الإدارة (عرض، إنشاء، تعديل).
  */
 class AdminPriceRequest extends FormRequest
 {
@@ -38,7 +39,6 @@ class AdminPriceRequest extends FormRequest
     {
         if ($this->isMethod('GET')) {
             return [
-                'provider_profile_id' => ['nullable', 'integer', 'exists:provider_profiles,id'],
                 'service_id' => ['nullable', 'integer', 'exists:services,id'],
                 'sub_service_id' => ['nullable', 'integer', 'exists:sub_services,id'],
                 'region_id' => ['nullable', 'integer', 'exists:regions,id'],
@@ -51,7 +51,6 @@ class AdminPriceRequest extends FormRequest
 
         if ($this->isMethod('POST')) {
             return [
-                'provider_profile_id' => ['required', 'integer', 'exists:provider_profiles,id'],
                 'service_id' => ['required', 'integer', 'exists:services,id'],
                 'sub_service_id' => ['required', 'integer', 'exists:sub_services,id'],
                 'region_id' => ['required', 'integer', 'exists:regions,id'],
@@ -73,7 +72,7 @@ class AdminPriceRequest extends FormRequest
     }
 
     /**
-     * التحقق من عدم وجود تعارض في التسعير لنفس المزود والخدمة والمدن المحددة.
+     * التحقق من عدم وجود تعارض في التسعير لنفس الخدمة الفرعية والمدن المحددة.
      */
     public function withValidator($validator): void
     {
@@ -92,7 +91,6 @@ class AdminPriceRequest extends FormRequest
             }
 
             if ($this->isMethod('POST')) {
-                $providerId = (int) $this->input('provider_profile_id');
                 $subServiceId = (int) $this->input('sub_service_id');
                 $priceIdToExclude = null;
             } else {
@@ -101,16 +99,15 @@ class AdminPriceRequest extends FormRequest
                 if (!$currentPrice) {
                     return;
                 }
-                $providerId = (int) $currentPrice->provider_profile_id;
                 $subServiceId = (int) $currentPrice->sub_service_id;
             }
 
-            if (!$providerId || !$subServiceId) {
+            if (!$subServiceId) {
                 return;
             }
 
             $regionId = (int) $this->input('region_id');
-            if ($regionId && \App\Modules\Properties\Models\City::query()
+            if ($regionId && City::query()
                 ->whereIn('id', $cityIds)
                 ->where(fn ($query) => $query->whereNull('region_id')->orWhere('region_id', '!=', $regionId))
                 ->exists()) {
@@ -120,7 +117,6 @@ class AdminPriceRequest extends FormRequest
 
             $conflictingPrice = SubServicePrice::query()
                 ->when($priceIdToExclude, fn ($q) => $q->where('id', '!=', $priceIdToExclude))
-                ->where('provider_profile_id', $providerId)
                 ->where('sub_service_id', $subServiceId)
                 ->whereHas('cities', fn ($q) => $q->whereIn('cities.id', $cityIds))
                 ->with(['region.translations'])
@@ -134,7 +130,7 @@ class AdminPriceRequest extends FormRequest
 
                 $validator->errors()->add(
                     'city_ids',
-                    __('A pricing already exists for this provider and sub-service covering the selected cities (Price #:id:region). Please edit the existing price instead of creating a conflict.', [
+                    __('A pricing already exists for this sub-service covering the selected cities (Price #:id:region). Please edit the existing price instead of creating a conflict.', [
                         'id' => $conflictingPrice->id,
                         'region' => $regionName ? " - {$regionName}" : '',
                     ])
@@ -149,7 +145,6 @@ class AdminPriceRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'provider_profile_id' => __('Provider'),
             'service_id' => __('Service'),
             'sub_service_id' => __('Sub service'),
             'region_id' => __('Region'),

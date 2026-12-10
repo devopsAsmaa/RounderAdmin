@@ -433,7 +433,6 @@
             ['dashboard.view', 'provider.dashboard', 'provider.dashboard', 'fa-chart-line', __('Dashboard')],
             ['orders.view', 'provider.orders.index', 'provider.orders.*', 'fa-calendar-check', __('Bookings')],
             ['emergencies.view', 'provider.emergencies.index', 'provider.emergencies.*', 'fa-triangle-exclamation', __('Emergency requests')],
-            ['prices.view', 'provider.prices.index', 'provider.prices.*', 'fa-tags', __('Prices and approvals')],
             ['finance.view', 'provider.finance.index', 'provider.finance.*', 'fa-coins', __('Financial accounts')],
             ['ratings.view', 'provider.ratings.index', 'provider.ratings.*', 'fa-star', __('Ratings')],
             ['users.manage', 'provider.team.index', 'provider.team.*', 'fa-users-gear', __('Users and permissions')],

@@ -10,7 +10,6 @@
         @foreach([
             ['orders.view', 'provider.orders.index', 'fa-calendar-check', __('Bookings')],
             ['emergencies.view', 'provider.emergencies.index', 'fa-triangle-exclamation', __('Emergency requests')],
-            ['prices.view', 'provider.prices.index', 'fa-tags', __('Prices and approvals')],
             ['finance.view', 'provider.finance.index', 'fa-coins', __('Financial accounts')],
             ['ratings.view', 'provider.ratings.index', 'fa-star', __('Ratings')],
             ['users.manage', 'provider.team.index', 'fa-users-gear', __('Users and permissions')],

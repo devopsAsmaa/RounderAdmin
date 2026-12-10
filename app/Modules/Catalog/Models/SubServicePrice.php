@@ -19,7 +19,7 @@ class SubServicePrice extends Model
     protected $table = 'sub_service_prices';
 
     protected $fillable = [
-        'provider_profile_id',
+        // 'provider_profile_id',
         'sub_service_id',
         'region_id',
         'price',
@@ -33,7 +33,7 @@ class SubServicePrice extends Model
     protected function casts(): array
     {
         return [
-            'provider_profile_id' => 'integer',
+            // 'provider_profile_id' => 'integer',
             'sub_service_id' => 'integer',
             'region_id' => 'integer',
             'price' => 'decimal:2',
@@ -47,10 +47,10 @@ class SubServicePrice extends Model
     public const APPROVAL_APPROVED = 'approved';
     public const APPROVAL_REJECTED = 'rejected';
 
-    public function provider(): BelongsTo
-    {
-        return $this->belongsTo(ProviderProfile::class, 'provider_profile_id');
-    }
+    // public function provider(): BelongsTo
+    // {
+    //     return $this->belongsTo(ProviderProfile::class, 'provider_profile_id');
+    // }
 
     public function subService(): BelongsTo
     {
