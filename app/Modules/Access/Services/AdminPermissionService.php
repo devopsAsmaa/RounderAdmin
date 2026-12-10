@@ -31,6 +31,11 @@ final class AdminPermissionService
     {
         if (!$actor instanceof Admin || !$actor->is_active) return false;
         if (in_array($route, ['admin.logout','admin.notifications.index','admin.notifications.read','admin.notifications.read-all'], true)) return true;
+        if ($route === 'admin.technicians.overstays.resolve') {
+            return $this->allows($actor, DashboardSection::Providers->value.'.'.PermissionAction::Update->value)
+                || $this->allows($actor, DashboardSection::Orders->value.'.'.PermissionAction::Update->value)
+                || $this->allows($actor, DashboardSection::Emergencies->value.'.'.PermissionAction::Update->value);
+        }
         if (str_starts_with($route, 'admin.technicians.ajax.')) {
             return $this->allows($actor, DashboardSection::Providers->value.'.'.PermissionAction::View->value)
                 || $this->allows($actor, DashboardSection::Providers->value.'.'.PermissionAction::Create->value)

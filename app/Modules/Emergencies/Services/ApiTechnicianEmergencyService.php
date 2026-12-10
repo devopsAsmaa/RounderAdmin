@@ -378,6 +378,17 @@ class ApiTechnicianEmergencyService
                 }
             }
 
+            if ($targetStatus === EmergencyStatusCode::OnTheWay->value) {
+                app(\App\Modules\Notifications\Services\TechnicianOverstayService::class)
+                    ->startMonitoring($actor, $request->home, 'emergency', $requestId);
+            } elseif ($isResolved) {
+                app(\App\Modules\Notifications\Services\TechnicianOverstayService::class)
+                    ->markOrderClosed('emergency', $requestId);
+            } elseif ($targetStatus === EmergencyStatusCode::Cancelled->value) {
+                app(\App\Modules\Notifications\Services\TechnicianOverstayService::class)
+                    ->cancelMonitoring('emergency', $requestId);
+            }
+
             DB::afterCommit(fn () => event(new EmergenciesChanged(Operation::ApiTechnicianEmergencyUpdate, $actor?->id)));
 
             $refreshed = $request->fresh([
@@ -640,6 +651,9 @@ class ApiTechnicianEmergencyService
                 }
             }
 
+            app(\App\Modules\Notifications\Services\TechnicianOverstayService::class)
+                ->startMonitoring($actor, $request->home, 'emergency', $requestId);
+
             DB::afterCommit(fn () => event(new EmergenciesChanged(Operation::ApiTechnicianEmergencyStart, $actor?->id)));
 
             $refreshed = $request->fresh([
@@ -878,6 +892,9 @@ class ApiTechnicianEmergencyService
                     ]);
                 }
             }
+
+            app(\App\Modules\Notifications\Services\TechnicianOverstayService::class)
+                ->markOrderClosed('emergency', $requestId);
 
             DB::afterCommit(fn () => event(new EmergenciesChanged(Operation::ApiTechnicianEmergencyConfirm, $actor?->id)));
 

@@ -500,6 +500,23 @@ class AdminServiceOrderAdminService
                     (int) $providerId, (float) $data['gross_amount'], $actor?->id);
             }
 
+            $overstaySvc = app(\App\Modules\Notifications\Services\TechnicianOverstayService::class);
+            $effectiveTechId = $hasTechnician ? $technicianId : $previousTechnicianId;
+            if ($previousTechnicianId && (int) $previousTechnicianId !== (int) $effectiveTechId) {
+                $overstaySvc->cancelMonitoring('booking', $bookingId, (int) $previousTechnicianId);
+            }
+            if ($targetStatus->code === BookingStatusCode::InProgress->value && $effectiveTechId) {
+                $techModel = \App\Modules\Identity\Models\User::query()->find($effectiveTechId);
+                if ($techModel) {
+                    $booking->loadMissing('home');
+                    $overstaySvc->startMonitoring($techModel, $booking->home, 'booking', $bookingId);
+                }
+            } elseif ($targetStatus->code === BookingStatusCode::Completed->value) {
+                $overstaySvc->markOrderClosed('booking', $bookingId);
+            } elseif ($targetStatus->code === BookingStatusCode::Cancelled->value) {
+                $overstaySvc->cancelMonitoring('booking', $bookingId);
+            }
+
             if ($hasTechnician && $technicianId && $previousTechnicianId !== (int) $technicianId) {
                 $assignedTechId = (int) $technicianId;
                 DB::afterCommit(function () use ($bookingId, $assignedTechId): void {

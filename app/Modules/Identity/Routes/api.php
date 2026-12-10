@@ -52,6 +52,8 @@ Route::prefix('v1/technician')->middleware(['auth:sanctum', 'technician'])->grou
     Route::post('/fcm-token', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'updateDeviceToken']);
     Route::put('/fcm-token', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'updateDeviceToken']);
 
+    Route::post('/location', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'location'])->middleware('throttle:30,1');
+
     Route::post('/auth/logout', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'logout']);
     Route::post('/logout', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'logout']);
 });

@@ -29,7 +29,7 @@ class AdminAlertService {
             'items'=>$query->withExists(['reads as is_read'=>fn($q)=>$q->where('admin_id',$admin->id)])
                 ->latest('id')->limit(20)->get()->map(fn($alert)=>[
                     'id'=>$alert->id,'title'=>__($alert->type->label()),'subject_id'=>$alert->subject_id,
-                    'urgent'=>$alert->type===AlertType::Emergency,'read'=>(bool)$alert->is_read,
+                    'urgent'=>in_array($alert->type,[AlertType::Emergency,AlertType::TechnicianOverstay],true),'read'=>(bool)$alert->is_read,
                     'time'=>$alert->created_at->toIso8601String(),
                     'url'=>route($alert->type->route()),
                 ]),

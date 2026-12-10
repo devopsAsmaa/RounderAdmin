@@ -10,6 +10,7 @@ use App\Modules\Identity\Enums\RoleCode;
 use App\Modules\Identity\Models\Admin;
 use App\Modules\Identity\Models\User;
 use App\Modules\Identity\Services\ProviderAccountService;
+use App\Modules\Identity\Services\TechnicianAvailabilityResolver;
 use App\Modules\Providers\Enums\Operation;
 use App\Modules\Providers\Events\ProvidersChanged;
 use App\Modules\Providers\Models\ProviderProfile;
@@ -68,6 +69,63 @@ class AdminTechnicianService
             ->get(['id', 'company_name', 'is_approved']);
 
         return compact('technicians', 'providers');
+    }
+
+    /**
+     * بيانات خريطة التتبع المباشر للمندوبين من قاعدة البيانات.
+     *
+     * @return array<string, mixed>
+     */
+    public function mapData(): array
+    {
+        $pusher = [
+            'key' => (string) config('broadcasting.connections.pusher.key', ''),
+            'cluster' => (string) config('broadcasting.connections.pusher.options.cluster', ''),
+            'authEndpoint' => url('/broadcasting/auth'),
+            'channel' => 'private-admin.technicians-tracking',
+            'dataEndpoint' => route('admin.technicians.map.data'),
+            'resolveEndpointTemplate' => route('admin.technicians.overstays.resolve', ['stayId' => '__STAY_ID__']),
+        ];
+
+        return [
+            'technicians' => $this->mapTechnicians(),
+            'pusher' => $pusher,
+        ];
+    }
+
+    /**
+     * مواقع المندوبين الحالية مع حالة التوفر الفعلية وتنبيهات تجاوز البقاء (استعلامات ثابتة العدد).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function mapTechnicians(): array
+    {
+        $technicians = $this->baseTechnicianQuery()
+            ->with('providerProfile:id,company_name')
+            ->orderBy('name')
+            ->get(['id', 'name', 'phone', 'provider_profile_id', 'latitude', 'longitude', 'location_updated_at']);
+
+        $ids = $technicians->modelKeys();
+        $availability = app(TechnicianAvailabilityResolver::class)->resolveMany($ids);
+        $overstayService = app(\App\Modules\Notifications\Services\TechnicianOverstayService::class);
+        $overstays = $overstayService->activeOverstaysForTechnicians($ids);
+        $emptyOverstay = $overstayService->formatOverstay(null);
+
+        return $technicians
+            ->map(static fn (User $tech): array => [
+                'id' => $tech->id,
+                'name' => $tech->name,
+                'phone' => $tech->phone,
+                'provider_name' => $tech->providerProfile?->company_name,
+                'is_available' => $availability[$tech->id]['is_available'] ?? true,
+                'availability_status' => $availability[$tech->id]['availability_status'] ?? 'online',
+                'latitude' => $tech->latitude !== null ? (float) $tech->latitude : null,
+                'longitude' => $tech->longitude !== null ? (float) $tech->longitude : null,
+                'location_updated_at' => $tech->location_updated_at?->toIso8601String(),
+                'overstay' => $overstays[$tech->id] ?? $emptyOverstay,
+            ])
+            ->values()
+            ->all();
     }
 
     /**

@@ -618,6 +618,9 @@ class ApiTechnicianBookingService
                 'created_at' => now(),
             ]);
 
+            app(\App\Modules\Notifications\Services\TechnicianOverstayService::class)
+                ->markOrderClosed('booking', $bookingId);
+
             // إرسال إشعار للساكن باكتمال الخدمة
             if ($booking->resident_id) {
                 $typeId = NotificationType::query()->where('code', 'booking_status_changed')->value('id');
@@ -750,6 +753,17 @@ class ApiTechnicianBookingService
                         'read_at' => null,
                     ]);
                 }
+            }
+
+            if ($statusModel->code === BookingStatusCode::InProgress->value) {
+                app(\App\Modules\Notifications\Services\TechnicianOverstayService::class)
+                    ->startMonitoring($actor, $booking->home, 'booking', $bookingId);
+            } elseif ($statusModel->code === BookingStatusCode::Completed->value) {
+                app(\App\Modules\Notifications\Services\TechnicianOverstayService::class)
+                    ->markOrderClosed('booking', $bookingId);
+            } elseif ($statusModel->code === BookingStatusCode::Cancelled->value) {
+                app(\App\Modules\Notifications\Services\TechnicianOverstayService::class)
+                    ->cancelMonitoring('booking', $bookingId);
             }
 
             DB::afterCommit(fn () => event(new BookingsChanged(Operation::ApiTechnicianUpdateStatus, $actor?->id)));
@@ -943,6 +957,9 @@ class ApiTechnicianBookingService
                 'note' => $input['note'] ?? __('Order started by technician with before work image.'),
                 'created_at' => now(),
             ]);
+
+            app(\App\Modules\Notifications\Services\TechnicianOverstayService::class)
+                ->startMonitoring($actor, $booking->home, 'booking', $bookingId);
 
             if ($booking->resident_id) {
                 $typeId = NotificationType::query()->where('code', 'booking_status_changed')->value('id');

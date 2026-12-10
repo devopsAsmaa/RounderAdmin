@@ -17,4 +17,9 @@ return [
         'project_id' => env('FIREBASE_PROJECT_ID'),
         'credentials_path' => env('FIREBASE_CREDENTIALS_PATH'),
     ],
+    'overstay' => [
+        'minutes' => (int) env('OVERSTAY_MINUTES', 30),
+        'radius_meters' => (int) env('OVERSTAY_RADIUS_METERS', 100),
+        'exit_radius_meters' => (int) env('OVERSTAY_EXIT_RADIUS_METERS', 150),
+    ],
 ];

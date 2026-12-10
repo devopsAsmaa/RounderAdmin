@@ -115,6 +115,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
         ->whereNumber('provider')->name('providers.contract.pdf');
 
     Route::get('/technicians', [\App\Modules\Providers\Controllers\Admin\TechnicianController::class, 'index'])->name('technicians.index');
+    Route::get('/technicians/map', [\App\Modules\Providers\Controllers\Admin\TechnicianController::class, 'map'])->name('technicians.map');
+    Route::get('/technicians/map/data', [\App\Modules\Providers\Controllers\Admin\TechnicianController::class, 'mapPositions'])->name('technicians.map.data');
+    Route::post('/technicians/overstays/{stayId}/resolve', [\App\Modules\Providers\Controllers\Admin\TechnicianController::class, 'resolveOverstay'])->whereNumber('stayId')->name('technicians.overstays.resolve');
     Route::get('/technicians/create', [\App\Modules\Providers\Controllers\Admin\TechnicianController::class, 'create'])->name('technicians.create');
     Route::post('/technicians', [\App\Modules\Providers\Controllers\Admin\TechnicianController::class, 'store'])->name('technicians.store');
     Route::get('/technicians/{technicianId}/edit', [\App\Modules\Providers\Controllers\Admin\TechnicianController::class, 'edit'])->whereNumber('technicianId')->name('technicians.edit');

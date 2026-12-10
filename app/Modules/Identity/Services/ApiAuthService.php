@@ -18,6 +18,7 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 use App\Modules\Identity\Events\IdentityChanged;
+use App\Modules\Identity\Events\TechnicianLocationUpdated;
 use App\Modules\Identity\Enums\Operation;
 use App\Modules\Identity\Services\SMS;
 use Illuminate\Support\Facades\Log;
@@ -554,6 +555,51 @@ class ApiAuthService
     }
 
     /**
+     * تحديث موقع الفني في قاعدة البيانات وبث التحديث لحظياً بعد نجاح الحفظ.
+     *
+     * @param array<string, mixed> $input
+     * @param User $technician
+     * @return array<string, mixed>
+     * @throws \Throwable
+     */
+    public function updateTechnicianLocation(array $input, User $technician): array
+    {
+        DomainViolation::unless((bool) $technician->is_technician, FailureReason::Forbidden, __('Technician access required.'));
+
+        $updated = DB::transaction(function () use ($technician, $input): User {
+            $this->rememberTechnicianLocation($technician, $input);
+            if ($technician->latitude !== null && $technician->longitude !== null) {
+                app(\App\Modules\Notifications\Services\TechnicianOverstayService::class)
+                    ->evaluateLocation($technician, (float) $technician->latitude, (float) $technician->longitude);
+            }
+            $technician->loadMissing('providerProfile:id,company_name');
+
+            DB::afterCommit(function () use ($technician): void {
+                try {
+                    broadcast(new TechnicianLocationUpdated($technician));
+                } catch (\Throwable $e) {
+                    Log::warning('Technician location broadcast failed.', [
+                        'technician_id' => $technician->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            });
+
+            return $technician;
+        });
+
+        return [
+            'status' => true,
+            'message' => __('Location updated successfully.'),
+            'data' => [
+                'latitude' => $updated->latitude !== null ? (float) $updated->latitude : null,
+                'longitude' => $updated->longitude !== null ? (float) $updated->longitude : null,
+                'location_updated_at' => $updated->location_updated_at?->toIso8601String(),
+            ],
+        ];
+    }
+
+    /**
      * حفظ آخر إحداثيات معروفة للفني (من قوائم الطلبات أو التوفر أو تسجيل الدخول).
      *
      * @param User $technician
@@ -585,16 +631,39 @@ class ApiAuthService
             'updated_at' => now()->toIso8601String(),
         ]);
 
-        if (Schema::hasColumn('users', 'latitude') && Schema::hasColumn('users', 'longitude')) {
+        $columns = self::locationColumns();
+        if ($columns['latitude'] && $columns['longitude']) {
             $payload = [
                 'latitude' => $lat,
                 'longitude' => $lng,
             ];
-            if (Schema::hasColumn('users', 'location_updated_at')) {
+            if ($columns['location_updated_at']) {
                 $payload['location_updated_at'] = now();
             }
             $technician->forceFill($payload)->saveQuietly();
         }
+    }
+
+    /** @var array{latitude: bool, longitude: bool, location_updated_at: bool}|null */
+    private static ?array $locationColumnsCache = null;
+
+    /**
+     * فحص أعمدة الموقع مرة واحدة لكل عملية PHP بدلاً من 3 استعلامات لكل طلب.
+     *
+     * @return array{latitude: bool, longitude: bool, location_updated_at: bool}
+     */
+    private static function locationColumns(): array
+    {
+        if (self::$locationColumnsCache === null) {
+            $existing = array_flip(Schema::getColumnListing('users'));
+            self::$locationColumnsCache = [
+                'latitude' => isset($existing['latitude']),
+                'longitude' => isset($existing['longitude']),
+                'location_updated_at' => isset($existing['location_updated_at']),
+            ];
+        }
+
+        return self::$locationColumnsCache;
     }
 
     /**

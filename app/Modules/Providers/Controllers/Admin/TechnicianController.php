@@ -23,6 +23,30 @@ class TechnicianController extends Controller
         return view('admin.technicians.index', $this->service->index($request->validated(), $request->user()));
     }
 
+    public function map(AdminTechnicianIndexRequest $request): View
+    {
+        return view('admin.technicians.map', $this->service->mapData());
+    }
+
+    /** إعادة مزامنة مواقع المندوبين للخريطة بعد انقطاع اتصال البث. */
+    public function mapPositions(AdminTechnicianIndexRequest $request): JsonResponse
+    {
+        return response()->json(['data' => $this->service->mapTechnicians()]);
+    }
+
+    /** إغلاق تنبيه تجاوز البقاء الأحمر من قِبل موظف خدمة العملاء. */
+    public function resolveOverstay(\Illuminate\Http\Request $request, int $stayId): JsonResponse
+    {
+        $stay = app(\App\Modules\Notifications\Services\TechnicianOverstayService::class)
+            ->resolveStay($stayId, $request->user());
+
+        return response()->json([
+            'ok' => true,
+            'stay_id' => $stay->id,
+            'status' => $stay->status,
+        ]);
+    }
+
     public function create(AdminTechnicianIndexRequest $request): View
     {
         $oldProviderId = old('provider_profile_id');

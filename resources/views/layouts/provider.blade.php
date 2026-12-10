@@ -525,6 +525,94 @@
                 </ul>
             </div>
 
+            @if($portalUser && $providerProfile && (int) $providerProfile->user_id === (int) $portalUser->id)
+            <div class="dropdown">
+                <button class="topbar-circle-btn position-relative" type="button" id="provider-bell-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{{ __('Notifications') }}" title="{{ __('Notifications') }}">
+                    <i class="fa-regular fa-bell"></i>
+                    <span id="provider-bell-badge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none" style="font-size:.65rem;">0</span>
+                </button>
+                <div class="dropdown-menu dropdown-menu-end shadow border-0 p-0" style="width:330px;max-width:92vw;border-radius:14px;overflow:hidden;">
+                    <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom bg-light">
+                        <span class="fw-bold small text-dark">{{ __('Notifications') }}</span>
+                        <button type="button" id="provider-bell-read-all" class="btn btn-link btn-sm p-0 text-decoration-none small">{{ __('Mark all read') }}</button>
+                    </div>
+                    <div id="provider-bell-list" style="max-height:300px;overflow-y:auto;">
+                        <div class="text-center text-secondary small py-4">{{ __('No notifications yet') }}</div>
+                    </div>
+                </div>
+            </div>
+            <script>
+            (() => {
+                const badge = document.getElementById('provider-bell-badge');
+                const list = document.getElementById('provider-bell-list');
+                const readAllBtn = document.getElementById('provider-bell-read-all');
+                const csrf = @json(csrf_token());
+                const urls = {
+                    index: @json(route('provider.notifications.index')),
+                    readAll: @json(route('provider.notifications.read-all')),
+                    readTpl: @json(route('provider.notifications.read', ['id' => '__ID__'])),
+                };
+                const emptyText = @json(__('No notifications yet'));
+
+                function esc(s) { return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;' }[m])); }
+
+                async function loadFeed() {
+                    try {
+                        const res = await fetch(urls.index, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
+                        if (!res.ok) return;
+                        const data = await res.json();
+                        const unread = Number(data.unread || 0);
+                        if (unread > 0) {
+                            badge.textContent = unread > 99 ? '99+' : String(unread);
+                            badge.classList.remove('d-none');
+                        } else {
+                            badge.classList.add('d-none');
+                        }
+                        const items = Array.isArray(data.items) ? data.items : [];
+                        if (items.length === 0) {
+                            list.innerHTML = `<div class="text-center text-secondary small py-4">${esc(emptyText)}</div>`;
+                            return;
+                        }
+                        list.innerHTML = items.map(item => `
+                            <div class="px-3 py-2 border-bottom ${item.read ? '' : 'bg-danger-subtle bg-opacity-25'}" data-pn-id="${item.id}" style="cursor:pointer;">
+                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                    <div class="fw-bold small ${item.read ? 'text-dark' : 'text-danger'}">${esc(item.title)}</div>
+                                    ${item.read ? '' : '<span class="badge bg-danger rounded-pill" style="width:8px;height:8px;padding:0;"></span>'}
+                                </div>
+                                <div class="small text-secondary mt-1">${esc(item.body)}</div>
+                            </div>
+                        `).join('');
+                    } catch (e) {}
+                }
+
+                list.addEventListener('click', async e => {
+                    const row = e.target.closest('[data-pn-id]');
+                    if (!row) return;
+                    const id = row.dataset.pnId;
+                    await fetch(urls.readTpl.replace('__ID__', id), {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                        credentials: 'same-origin'
+                    });
+                    loadFeed();
+                });
+
+                readAllBtn.addEventListener('click', async () => {
+                    await fetch(urls.readAll, {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                        credentials: 'same-origin'
+                    });
+                    loadFeed();
+                });
+
+                loadFeed();
+                setInterval(() => { if (!document.hidden) loadFeed(); }, 30000);
+                document.addEventListener('visibilitychange', () => { if (!document.hidden) loadFeed(); });
+            })();
+            </script>
+            @endif
+
             @if($portalUser)
             @php
                 $initialLetter = mb_substr($portalUser->name, 0, 1);

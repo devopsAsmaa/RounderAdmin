@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale()==='ar'?'rtl':'ltr' }}">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>@yield('title',__('Rounder admin'))</title>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="csrf-token" content="{{ csrf_token() }}"><title>@yield('title',__('Rounder admin'))</title>
 <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('favicon-32x32.png') }}?v=3">
 <link rel="icon" type="image/png" sizes="16x16" href="{{ asset('favicon-16x16.png') }}?v=3">
 <link rel="icon" type="image/png" href="{{ asset('favicon.png') }}?v=3">
@@ -665,7 +665,8 @@ a.kpi-card:hover .kpi-icon{background:var(--orange);color:#fff;transform:scale(1
             @endif
 
             @if($permService->allowsRoute($currentUser, 'admin.technicians.index', 'GET'))
-                <a class="{{ request()->routeIs('admin.technicians.*') ? 'active' : '' }}" href="{{ route('admin.technicians.index') }}"><i class="fa-solid fa-user-gear me-2" aria-hidden="true"></i>{{ __('Technicians') }}</a>
+                <a class="{{ request()->routeIs('admin.technicians.index', 'admin.technicians.create', 'admin.technicians.edit') ? 'active' : '' }}" href="{{ route('admin.technicians.index') }}"><i class="fa-solid fa-user-gear me-2" aria-hidden="true"></i>{{ __('Technicians') }}</a>
+                <a class="{{ request()->routeIs('admin.technicians.map') ? 'active' : '' }}" href="{{ route('admin.technicians.map') }}"><i class="fa-solid fa-location-dot me-2" aria-hidden="true"></i>{{ __('Technicians live map') }}</a>
             @elseif($permService->allowsRoute($currentUser, 'admin.technicians.create', 'GET'))
                 <a class="{{ request()->routeIs('admin.technicians.*') ? 'active' : '' }}" href="{{ route('admin.technicians.create') }}"><i class="fa-solid fa-user-gear me-2" aria-hidden="true"></i>{{ __('Technicians') }}</a>
             @endif

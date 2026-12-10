@@ -220,6 +220,24 @@ class AdminEmergencyAdminService
                     (int) $providerId, (float) $data['gross_amount'], $actor?->id);
             }
 
+            $overstaySvc = app(\App\Modules\Notifications\Services\TechnicianOverstayService::class);
+            $prevTechId = $emergency->handled_by ? (int) $emergency->handled_by : null;
+            $effectiveTechId = $hasTechnician ? ($technicianId ? (int) $technicianId : null) : $prevTechId;
+            if ($prevTechId && $prevTechId !== $effectiveTechId) {
+                $overstaySvc->cancelMonitoring('emergency', $requestId, $prevTechId);
+            }
+            if ($status->code === EmergencyStatusCode::OnTheWay->value && $effectiveTechId) {
+                $techModel = \App\Modules\Identity\Models\User::query()->find($effectiveTechId);
+                if ($techModel) {
+                    $emergency->loadMissing('home');
+                    $overstaySvc->startMonitoring($techModel, $emergency->home, 'emergency', $requestId);
+                }
+            } elseif ($status->code === EmergencyStatusCode::Resolved->value) {
+                $overstaySvc->markOrderClosed('emergency', $requestId);
+            } elseif ($status->code === EmergencyStatusCode::Cancelled->value) {
+                $overstaySvc->cancelMonitoring('emergency', $requestId);
+            }
+
             if ($hasTechnician && $technicianId && (int) $emergency->handled_by !== (int) $technicianId) {
                 DB::afterCommit(function () use ($requestId, $technicianId): void {
                     $fresh = EmergencyRequest::query()->find($requestId);

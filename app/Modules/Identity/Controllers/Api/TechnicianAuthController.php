@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Identity\Requests\ApiAuthLogoutRequest;
 use App\Modules\Identity\Requests\ApiTechnicianAvailabilityRequest;
 use App\Modules\Identity\Requests\ApiTechnicianDeviceTokenRequest;
+use App\Modules\Identity\Requests\ApiTechnicianLocationRequest;
 use App\Modules\Identity\Requests\ApiTechnicianLoginRequest;
 use App\Modules\Identity\Services\ApiAuthService;
 use Illuminate\Http\JsonResponse;
@@ -61,6 +62,14 @@ class TechnicianAuthController extends Controller
     public function updateAvailability(ApiTechnicianAvailabilityRequest $request): JsonResponse
     {
         return response()->json($this->service->updateTechnicianAvailability($request->validated(), $request->user()), 200);
+    }
+
+    /**
+     * تحديث الموقع الجغرافي الحالي للفني وبثه لحظياً.
+     */
+    public function location(ApiTechnicianLocationRequest $request): JsonResponse
+    {
+        return response()->json($this->service->updateTechnicianLocation($request->validated(), $request->user()), 200);
     }
 
     /**
