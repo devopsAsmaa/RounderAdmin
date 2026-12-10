@@ -414,15 +414,8 @@ class ApiBookingService
         }
     }
 
-    // من غير خدمة فرعية مفيش سعر نرجعه
-    if (!$subServiceId) {
-        return ['data' => null];
-    }
-
-    // لو الخدمة الرئيسية اتبعتت، لازم الخدمة الفرعية تكون تابعة لها
-    $subServiceServiceId = SubService::where('id', $subServiceId)->value('service_id');
-    if (!$subServiceServiceId || ($serviceId && $serviceId !== (int) $subServiceServiceId)) {
-        return ['data' => null];
+    if (!$serviceId && $subServiceId) {
+        $serviceId = SubService::where('id', $subServiceId)->value('service_id');
     }
 
     $cityId = !empty($input['city_id']) ? (int) $input['city_id'] : null;
@@ -435,29 +428,42 @@ class ApiBookingService
             ->first()?->home?->city_id;
     }
 
-    // السعر المعتمد والنشط للخدمة الفرعية (مع مطابقة المدينة إن وُجدت)
-    $priceRecord = SubServicePrice::query()
-        ->where('sub_service_id', $subServiceId)
-        ->where('is_active', true)
-        ->where('approval_status', SubServicePrice::APPROVAL_APPROVED)
-        ->where('price', '>', 0)
-        ->when($cityId, fn ($q) => $q->whereHas('cities', fn ($c) => $c->where('cities.id', $cityId)))
-        ->orderByDesc('id')
-        ->first();
+    // السعر العام الثابت للخدمة الفرعية (معتمد ونشط، مع مطابقة المدينة إن وُجدت)
+    $priceRecord = null;
+    if ($subServiceId) {
+        $priceRecord = SubServicePrice::query()
+            ->where('sub_service_id', $subServiceId)
+            ->where('is_active', true)
+            ->where('approval_status', SubServicePrice::APPROVAL_APPROVED)
+            ->where('price', '>', 0)
+            ->when($cityId, fn ($q) => $q->whereHas('cities', fn ($c) => $c->where('cities.id', $cityId)))
+            ->orderByDesc('id')
+            ->first();
 
-    if (!$priceRecord) {
-        return ['data' => null];
+        // خدمة فرعية من غير سعر معتمد = مفيش مزودين
+        if (!$priceRecord) {
+            return ['data' => collect()];
+        }
     }
 
-    return [
-        'data' => [
-            'price_id' => $priceRecord->id,
-            'price' => (float) $priceRecord->price,
-            'sub_service_id' => $priceRecord->sub_service_id,
-            'region_id' => $priceRecord->region_id,
-            'city_id' => $cityId,
-        ],
-    ];
+    // كل المزودين المعتمدين المربوطين بالخدمة (provider_services)
+    $providers = ProviderProfile::query()
+        ->where('is_approved', true)
+        ->when($serviceId, fn ($query) => $query->whereHas('services', fn ($services) => $services->whereKey($serviceId)))
+        ->with('user:id,name,phone')
+        ->orderBy('company_name')
+        ->get()
+        ->map(fn (ProviderProfile $p) => [
+            'id' => $p->id,
+            'company_name' => $p->company_name,
+            'contact_name' => $p->user?->name,
+            'phone' => $p->user?->phone,
+            'price' => $priceRecord ? (float) $priceRecord->price : null,
+            'price_id' => $priceRecord?->id,
+        ])
+        ->values();
+
+    return ['data' => $providers];
 }
 
     /**
