@@ -28,6 +28,13 @@
                 <span>{{ __('Emergency types') }}</span>
             </a>
             @endadminCan
+            <a href="{{ route('admin.emergencies.export', request()->query()) }}"
+               class="btn btn-outline-success d-inline-flex align-items-center gap-2 shadow-sm"
+               style="border-radius: 10px;"
+               title="{{ __('Export to Excel') }}">
+                <i class="fa-solid fa-file-excel"></i>
+                <span>{{ __('Export Excel') }}</span>
+            </a>
             @adminCan('admin.emergencies.create')
             <a class="btn btn-brand d-inline-flex align-items-center gap-2 shadow-sm" href="{{ route('admin.emergencies.create') }}" style="border-radius: 10px;">
                 <i class="fa-solid fa-plus"></i>
@@ -38,6 +45,121 @@
     </div>
 
     @include('admin.partials.feedback')
+
+    {{-- Filter Bar --}}
+    @php
+        $hasActiveFilters = !empty($input['q'])
+            || !empty($input['emergency_type_id'])
+            || !empty($input['status_id'])
+            || !empty($input['provider_id'])
+            || !empty($input['technician_id'])
+            || !empty($input['date_from'])
+            || !empty($input['date_to']);
+    @endphp
+    <div class="panel p-3 p-lg-4 shadow-sm mb-4">
+        <form method="get" action="{{ route('admin.emergencies.index') }}" id="emergenciesFilterForm">
+            <div class="row g-2 align-items-end">
+                <div class="col-12 col-md-4 col-xl-3">
+                    <label class="form-label small text-secondary fw-semibold mb-1">
+                        <i class="fa-solid fa-magnifying-glass me-1 text-rounder-orange"></i>{{ __('Quick search') }}
+                    </label>
+                    <input type="text" name="q" value="{{ $input['q'] ?? '' }}" class="form-control form-control-sm"
+                           placeholder="{{ __('Reference, customer, phone, home, location...') }}" style="border-radius: 8px; min-height: 36px;">
+                </div>
+
+                <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+                    <label class="form-label small text-secondary fw-semibold mb-1">
+                        <i class="fa-solid fa-bolt me-1 text-danger"></i>{{ __('Emergency type') }}
+                    </label>
+                    <select name="emergency_type_id" class="form-select form-select-sm" style="border-radius: 8px; min-height: 36px;">
+                        <option value="">{{ __('All types') }}</option>
+                        @foreach($types as $type)
+                            <option value="{{ $type->id }}" @selected((string)($input['emergency_type_id'] ?? '') === (string)$type->id)>
+                                {{ $type->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+                    <label class="form-label small text-secondary fw-semibold mb-1">
+                        <i class="fa-solid fa-traffic-light me-1 text-rounder-orange"></i>{{ __('Status') }}
+                    </label>
+                    <select name="status_id" class="form-select form-select-sm" style="border-radius: 8px; min-height: 36px;">
+                        <option value="">{{ __('All statuses') }}</option>
+                        @foreach($statuses as $st)
+                            <option value="{{ $st->id }}" @selected((string)($input['status_id'] ?? '') === (string)$st->id)>
+                                {{ $st->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+                    <label class="form-label small text-secondary fw-semibold mb-1">
+                        <i class="fa-solid fa-building-shield me-1 text-rounder-orange"></i>{{ __('Provider') }}
+                    </label>
+                    <select name="provider_id" class="form-select form-select-sm" style="border-radius: 8px; min-height: 36px;">
+                        <option value="">{{ __('All providers') }}</option>
+                        <option value="unassigned" @selected(($input['provider_id'] ?? '') === 'unassigned')>
+                            -- {{ __('Not assigned yet') }} --
+                        </option>
+                        @foreach($providers as $pr)
+                            <option value="{{ $pr->id }}" @selected((string)($input['provider_id'] ?? '') === (string)$pr->id)>
+                                {{ $pr->company_name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="col-12 col-sm-6 col-md-4 col-xl-3">
+                    <label class="form-label small text-secondary fw-semibold mb-1">
+                        <i class="fa-solid fa-user-gear me-1 text-rounder-orange"></i>{{ __('Technician / Delegate') }}
+                    </label>
+                    <select name="technician_id" class="form-select form-select-sm" style="border-radius: 8px; min-height: 36px;">
+                        <option value="">{{ __('All technicians') }}</option>
+                        <option value="unassigned" @selected(($input['technician_id'] ?? '') === 'unassigned')>
+                            -- {{ __('Not assigned') }} --
+                        </option>
+                        @foreach($technicians as $tech)
+                            <option value="{{ $tech->id }}" @selected((string)($input['technician_id'] ?? '') === (string)$tech->id)>
+                                {{ $tech->name }} @if($tech->provider_name) ({{ $tech->provider_name }}) @endif
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="col-6 col-md-3 col-xl-2">
+                    <label class="form-label small text-secondary fw-semibold mb-1">
+                        <i class="fa-regular fa-calendar me-1 text-rounder-orange"></i>{{ __('From date') }}
+                    </label>
+                    <input type="date" name="date_from" value="{{ $input['date_from'] ?? '' }}"
+                           class="form-control form-control-sm" style="border-radius: 8px; min-height: 36px;">
+                </div>
+
+                <div class="col-6 col-md-3 col-xl-2">
+                    <label class="form-label small text-secondary fw-semibold mb-1">
+                        <i class="fa-regular fa-calendar me-1 text-rounder-orange"></i>{{ __('To date') }}
+                    </label>
+                    <input type="date" name="date_to" value="{{ $input['date_to'] ?? '' }}"
+                           class="form-control form-control-sm" style="border-radius: 8px; min-height: 36px;">
+                </div>
+
+                <div class="col-12 col-md-6 col-xl-8 d-flex flex-wrap align-items-center justify-content-md-end gap-2 mt-2 mt-md-0">
+                    <button type="submit" class="btn btn-brand btn-sm px-3 fw-semibold d-inline-flex align-items-center gap-1" style="border-radius: 8px; min-height: 36px;">
+                        <i class="fa-solid fa-filter"></i>
+                        <span>{{ __('Filter') }}</span>
+                    </button>
+                    @if($hasActiveFilters)
+                        <a href="{{ route('admin.emergencies.index') }}" class="btn btn-outline-secondary btn-sm px-3 d-inline-flex align-items-center gap-1" style="border-radius: 8px; min-height: 36px;">
+                            <i class="fa-solid fa-rotate-left"></i>
+                            <span>{{ __('Reset filters') }}</span>
+                        </a>
+                    @endif
+                </div>
+            </div>
+        </form>
+    </div>
 
     {{-- Main Panel --}}
     <div class="panel p-3 p-lg-4 shadow-sm">

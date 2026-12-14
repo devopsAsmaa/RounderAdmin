@@ -93,6 +93,7 @@ Route::prefix('provider')->name('provider.')->middleware('auth:provider')->group
 // مسارات Providers فقط؛ الأسماء والروابط العامة محفوظة للتوافق مع العملاء.
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(function () {
     Route::get('/providers/finance', [\App\Modules\Providers\Controllers\Admin\ProviderFinanceController::class, 'index'])->name('providers.finance.index');
+    Route::get('/providers/finance/export', [\App\Modules\Providers\Controllers\Admin\ProviderFinanceController::class, 'exportBalances'])->name('providers.finance.export');
     Route::get('/finance/admin-wallet', [\App\Modules\Providers\Controllers\Admin\ProviderFinanceController::class, 'adminWallet'])->name('finance.admin-wallet');
     Route::get('/providers/transfers', [\App\Modules\Providers\Controllers\Admin\ProviderFinanceController::class, 'transfers'])->name('providers.transfers.index');
     Route::get('/providers/transfers/export', [\App\Modules\Providers\Controllers\Admin\ProviderFinanceController::class, 'exportTransfers'])->name('providers.transfers.export');

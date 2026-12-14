@@ -7,6 +7,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::get('/emergencies/create', [\App\Modules\Emergencies\Controllers\Admin\EmergencyCreationController::class, 'emergencyForm'])->name('emergencies.create');
     Route::post('/emergencies', [\App\Modules\Emergencies\Controllers\Admin\EmergencyCreationController::class, 'storeEmergency'])->name('emergencies.store');
     Route::get('/emergencies', [\App\Modules\Emergencies\Controllers\Admin\EmergencyAdminController::class, 'index'])->name('emergencies.index');
+    Route::get('/emergencies/export', [\App\Modules\Emergencies\Controllers\Admin\EmergencyAdminController::class, 'export'])->name('emergencies.export');
     Route::put('/emergencies/{requestId}', [\App\Modules\Emergencies\Controllers\Admin\EmergencyAdminController::class, 'update'])->name('emergencies.update');
 
     Route::put('emergency-settings/batch', [\App\Modules\Emergencies\Controllers\Admin\EmergencySettingAdminController::class, 'bulkUpdate'])->name('emergency-settings.bulk-update');

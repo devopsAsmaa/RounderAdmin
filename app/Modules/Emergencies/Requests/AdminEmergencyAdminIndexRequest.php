@@ -16,6 +16,16 @@ class AdminEmergencyAdminIndexRequest extends AdminRequest
      */
     public function rules(): array
     {
-        return ['resident_home_id' => ['nullable', 'integer'], 'status_id' => ['nullable', 'integer'], 'per_page' => ['sometimes', 'integer', 'between:1,50']];
+        return [
+            'q' => ['nullable', 'string', 'max:200'],
+            'resident_home_id' => ['nullable', 'integer'],
+            'emergency_type_id' => ['nullable', 'integer'],
+            'status_id' => ['nullable', 'integer'],
+            'provider_id' => ['nullable', 'string', 'max:32', 'regex:/^(unassigned|\d+)$/'],
+            'technician_id' => ['nullable', 'string', 'max:32', 'regex:/^(unassigned|\d+)$/'],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+            'per_page' => ['sometimes', 'integer', 'between:1,50'],
+        ];
     }
 }

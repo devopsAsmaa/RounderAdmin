@@ -645,6 +645,7 @@ a.kpi-card:hover .kpi-icon{background:var(--orange);color:#fff;transform:scale(1
     $permService->allowsRoute($currentUser, 'admin.providers.create', 'GET') ||
     $permService->allowsRoute($currentUser, 'admin.technicians.index', 'GET') ||
     $permService->allowsRoute($currentUser, 'admin.technicians.create', 'GET') ||
+    $permService->allowsRoute($currentUser, 'admin.technicians.map', 'GET') ||
     $permService->allowsRoute($currentUser, 'admin.residents.index', 'GET') ||
     $permService->allowsRoute($currentUser, 'admin.support-tickets.index', 'GET')
 )
@@ -666,9 +667,12 @@ a.kpi-card:hover .kpi-icon{background:var(--orange);color:#fff;transform:scale(1
 
             @if($permService->allowsRoute($currentUser, 'admin.technicians.index', 'GET'))
                 <a class="{{ request()->routeIs('admin.technicians.index', 'admin.technicians.create', 'admin.technicians.edit') ? 'active' : '' }}" href="{{ route('admin.technicians.index') }}"><i class="fa-solid fa-user-gear me-2" aria-hidden="true"></i>{{ __('Technicians') }}</a>
-                <a class="{{ request()->routeIs('admin.technicians.map') ? 'active' : '' }}" href="{{ route('admin.technicians.map') }}"><i class="fa-solid fa-location-dot me-2" aria-hidden="true"></i>{{ __('Technicians live map') }}</a>
             @elseif($permService->allowsRoute($currentUser, 'admin.technicians.create', 'GET'))
-                <a class="{{ request()->routeIs('admin.technicians.*') ? 'active' : '' }}" href="{{ route('admin.technicians.create') }}"><i class="fa-solid fa-user-gear me-2" aria-hidden="true"></i>{{ __('Technicians') }}</a>
+                <a class="{{ request()->routeIs('admin.technicians.index', 'admin.technicians.create', 'admin.technicians.edit') ? 'active' : '' }}" href="{{ route('admin.technicians.create') }}"><i class="fa-solid fa-user-gear me-2" aria-hidden="true"></i>{{ __('Technicians') }}</a>
+            @endif
+
+            @if($permService->allowsRoute($currentUser, 'admin.technicians.map', 'GET'))
+                <a class="{{ request()->routeIs('admin.technicians.map') ? 'active' : '' }}" href="{{ route('admin.technicians.map') }}"><i class="fa-solid fa-location-dot me-2" aria-hidden="true"></i>{{ __('Technicians live map') }}</a>
             @endif
 
             @if($permService->allowsRoute($currentUser, 'admin.residents.index', 'GET'))
@@ -685,7 +689,9 @@ a.kpi-card:hover .kpi-icon{background:var(--orange);color:#fff;transform:scale(1
 
 {{-- 7. الحسابات والمالية --}}
 @if(
-    $permService->allowsRoute($currentUser, 'admin.providers.index', 'GET')
+    $permService->allowsRoute($currentUser, 'admin.providers.finance.index', 'GET') ||
+    $permService->allowsRoute($currentUser, 'admin.providers.transfers.index', 'GET') ||
+    $permService->allowsRoute($currentUser, 'admin.providers.commissions.index', 'GET')
 )
 <div class="sidebar-group">
     <button class="sidebar-group-btn {{ $isFinanceActive ? 'has-active-child' : 'collapsed' }}" type="button" data-bs-toggle="collapse" data-bs-target="#menu-finance" aria-expanded="{{ $isFinanceActive ? 'true' : 'false' }}" aria-controls="menu-finance">
@@ -697,9 +703,15 @@ a.kpi-card:hover .kpi-icon{background:var(--orange);color:#fff;transform:scale(1
     </button>
     <div id="menu-finance" class="collapse {{ $isFinanceActive ? 'show' : '' }}" data-bs-parent="#sidebarMenuAccordion">
         <div class="sidebar-sublinks">
-            <a class="{{ request()->routeIs('admin.providers.finance.*') ? 'active' : '' }}" href="{{ route('admin.providers.finance.index') }}"><i class="fa-solid fa-wallet me-2" aria-hidden="true"></i>{{ __('Provider wallets') }}</a>
-            <a class="{{ request()->routeIs('admin.providers.transfers.*') ? 'active' : '' }}" href="{{ route('admin.providers.transfers.index') }}"><i class="fa-solid fa-money-bill-transfer me-2" aria-hidden="true"></i>{{ __('Transfers ledger') }}</a>
-            <a class="{{ request()->routeIs('admin.providers.commissions.*') ? 'active' : '' }}" href="{{ route('admin.providers.commissions.index') }}"><i class="fa-solid fa-table-list me-2" aria-hidden="true"></i>{{ __('Commissions log') }}</a>
+            @if($permService->allowsRoute($currentUser, 'admin.providers.finance.index', 'GET'))
+                <a class="{{ request()->routeIs('admin.providers.finance.*') ? 'active' : '' }}" href="{{ route('admin.providers.finance.index') }}"><i class="fa-solid fa-wallet me-2" aria-hidden="true"></i>{{ __('Provider wallets') }}</a>
+            @endif
+            @if($permService->allowsRoute($currentUser, 'admin.providers.transfers.index', 'GET'))
+                <a class="{{ request()->routeIs('admin.providers.transfers.*') ? 'active' : '' }}" href="{{ route('admin.providers.transfers.index') }}"><i class="fa-solid fa-money-bill-transfer me-2" aria-hidden="true"></i>{{ __('Transfers ledger') }}</a>
+            @endif
+            @if($permService->allowsRoute($currentUser, 'admin.providers.commissions.index', 'GET'))
+                <a class="{{ request()->routeIs('admin.providers.commissions.*') ? 'active' : '' }}" href="{{ route('admin.providers.commissions.index') }}"><i class="fa-solid fa-table-list me-2" aria-hidden="true"></i>{{ __('Commissions log') }}</a>
+            @endif
         </div>
     </div>
 </div>
@@ -713,6 +725,7 @@ a.kpi-card:hover .kpi-icon{background:var(--orange);color:#fff;transform:scale(1
     $permService->allowsRoute($currentUser, 'admin.permissions.create', 'GET') ||
     $permService->allowsRoute($currentUser, 'admin.company-settings.edit', 'GET') ||
     $permService->allowsRoute($currentUser, 'admin.pages.index', 'GET') ||
+    $permService->allowsRoute($currentUser, 'admin.faqs.index', 'GET') ||
     $permService->allowsRoute($currentUser, 'admin.content.index', 'GET') ||
     $permService->allowsRoute($currentUser, 'admin.emergency-settings.index', 'GET')
 )

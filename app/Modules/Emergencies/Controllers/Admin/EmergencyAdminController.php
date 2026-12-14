@@ -7,6 +7,7 @@ use App\Modules\Emergencies\Services\AdminEmergencyAdminService;
 use App\Modules\Identity\Models\User;
 use App\Modules\Emergencies\Requests\AdminEmergencyAdminIndexRequest;
 use App\Modules\Emergencies\Requests\AdminEmergencyAdminUpdateRequest;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /** متحكم HTTP لمجال Emergencies؛ يفوض جميع العمليات إلى الخدمة. */
 class EmergencyAdminController extends Controller
@@ -31,6 +32,14 @@ class EmergencyAdminController extends Controller
     public function index(AdminEmergencyAdminIndexRequest $request): \Illuminate\Contracts\View\View
     {
         return view('admin.emergencies.index', $this->service->index($request->validated(), $request->user()));
+    }
+
+    /**
+     * تصدير طلبات الطوارئ المفلترة إلى ملف Excel (.xlsx).
+     */
+    public function export(AdminEmergencyAdminIndexRequest $request): BinaryFileResponse
+    {
+        return $this->service->export($request->validated(), $request->user());
     }
 
     /**

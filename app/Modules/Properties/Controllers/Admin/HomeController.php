@@ -33,6 +33,14 @@ class HomeController extends Controller
     }
 
     /**
+     *جلب قائمة السكان المرتبطين بمبنى معيّن
+     */
+    public function residents(AdminHomeIndexRequest $request, int $homeId): \Illuminate\Http\JsonResponse
+    {
+        return response()->json($this->service->residents($homeId));
+    }
+
+    /**
      * تمرير الطلب المتحقق منه وإرجاع استجابة HTTP فقط.
      * @param AdminHomeStoreRequest $request
      * @return \Illuminate\Http\RedirectResponse

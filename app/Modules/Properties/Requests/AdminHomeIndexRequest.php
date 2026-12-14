@@ -16,6 +16,14 @@ class AdminHomeIndexRequest extends AdminRequest
      */
     public function rules(): array
     {
-        return ['resident_home_id' => ['nullable', 'integer'], 'status_id' => ['nullable', 'integer'], 'per_page' => ['sometimes', 'integer', 'between:1,50']];
+        return [
+            'q' => ['nullable', 'string', 'max:200'],
+            'city_id' => ['nullable', 'integer'],
+            'resident_id' => ['nullable', 'integer'],
+            'residents_filter' => ['nullable', 'string', Rule::in(['with', 'without'])],
+            'resident_home_id' => ['nullable', 'integer'],
+            'status_id' => ['nullable', 'integer'],
+            'per_page' => ['sometimes', 'integer', 'between:1,50'],
+        ];
     }
 }

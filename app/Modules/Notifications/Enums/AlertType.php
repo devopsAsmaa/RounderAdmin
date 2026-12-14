@@ -12,7 +12,7 @@ enum AlertType: string {
     public function permission(): string {
         return match($this) {
             self::Emergency=>'emergencies.view', self::Property,self::ResidentLinked=>'realestate.view',
-            self::Booking=>'orders.view', self::Provider,self::TechnicianOverstay=>'providers.view',
+            self::Booking=>'orders.view', self::Provider=>'providers.view', self::TechnicianOverstay=>'technicians_map.view',
         };
     }
     /** @return string */

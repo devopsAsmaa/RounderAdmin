@@ -18,7 +18,7 @@ final class PermissionSetService
     public function form(?int $id = null): array
     {
         return ['set'=>$id ? PermissionSet::findOrFail($id) : new PermissionSet,
-            'sections'=>DashboardSection::cases(), 'actions'=>PermissionAction::cases()];
+            'sections'=>DashboardSection::cases(), 'groupedSections'=>DashboardSection::grouped(), 'actions'=>PermissionAction::cases()];
     }
     /**
      * @param array<string,mixed> $input @param Admin $actor @param int|null $id

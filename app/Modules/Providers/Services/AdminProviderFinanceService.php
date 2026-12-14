@@ -26,11 +26,6 @@ class AdminProviderFinanceService
      */
     public function balances(array $input = []): array
     {
-        $grossSubQuery = '(SELECT COALESCE(SUM(gross_amount), 0) FROM provider_commission_entries WHERE provider_commission_entries.provider_profile_id = provider_profiles.id)';
-        $commissionSubQuery = '(SELECT COALESCE(SUM(commission_amount), 0) FROM provider_commission_entries WHERE provider_commission_entries.provider_profile_id = provider_profiles.id)';
-        $transfersSubQuery = '(SELECT COALESCE(SUM(amount), 0) FROM provider_transfers WHERE provider_transfers.provider_profile_id = provider_profiles.id)';
-        $ordersCountSubQuery = '(SELECT COUNT(id) FROM provider_commission_entries WHERE provider_commission_entries.provider_profile_id = provider_profiles.id)';
-
         // إحصائيات عامة للمنصة ككل
         $totalGross = (float) ProviderCommissionEntry::query()->sum('gross_amount');
         $totalCommission = (float) ProviderCommissionEntry::query()->sum('commission_amount');
@@ -48,9 +43,141 @@ class AdminProviderFinanceService
             'total_orders' => $totalOrders,
         ];
 
-        // استعلام محافظ المزودين
+        $providers = $this->balancesQuery($input)
+            ->paginate((int) ($input['per_page'] ?? 20))
+            ->withQueryString();
+
+        // قائمة المزودين لمودال التحويل المالي السريع
+        $allApprovedProviders = ProviderProfile::query()
+            ->orderBy('company_name')
+            ->get(['id', 'company_name', 'trade_name']);
+
+        return compact('kpis', 'providers', 'allApprovedProviders', 'input');
+    }
+
+    /**
+     * تصدير محافظ وأرصدة المزودين إلى ملف إكسل رسمي (.xlsx) يدعم RTL وعرض الأعمدة وسطر الإجمالي.
+     *
+     * @param array<string, mixed> $input
+     * @return BinaryFileResponse
+     */
+    public function exportBalances(array $input = []): BinaryFileResponse
+    {
+        $providers = $this->balancesQuery($input)->get();
+
+        $totalOrdersCount = 0;
+        $totalGross = 0.0;
+        $totalCommission = 0.0;
+        $totalNet = 0.0;
+        $totalTransfers = 0.0;
+        $totalWalletBalance = 0.0;
+
+        $columns = [
+            ['title' => '#', 'width' => 10, 'align' => 'center'],
+            ['title' => 'مزود الخدمة / الشركة', 'width' => 32, 'align' => 'right'],
+            ['title' => 'مرجع العقد', 'width' => 20, 'align' => 'center'],
+            ['title' => 'مسؤول التواصل', 'width' => 24, 'align' => 'right'],
+            ['title' => 'رقم الهاتف', 'width' => 18, 'align' => 'center'],
+            ['title' => 'البريد الإلكتروني', 'width' => 28, 'align' => 'center'],
+            ['title' => 'عمولة الخدمات (%)', 'width' => 18, 'align' => 'center'],
+            ['title' => 'عمولة الطوارئ (%)', 'width' => 18, 'align' => 'center'],
+            ['title' => 'عدد الطلبات', 'width' => 14, 'align' => 'center'],
+            ['title' => 'إجمالي الطلبات (ر.س)', 'width' => 22, 'align' => 'center', 'is_amount' => true],
+            ['title' => 'إجمالي العمولات (ر.س)', 'width' => 22, 'align' => 'center', 'is_amount' => true],
+            ['title' => 'الصافي بعد العمولات (ر.س)', 'width' => 24, 'align' => 'center', 'is_amount' => true],
+            ['title' => 'التحويلات للمزود (ر.س)', 'width' => 22, 'align' => 'center', 'is_amount' => true],
+            ['title' => 'المتبقي في المحفظة (ر.س)', 'width' => 24, 'align' => 'center', 'is_amount' => true],
+        ];
+
+        $rows = [];
+        foreach ($providers as $row) {
+            $ordersCount = (int) $row->orders_count;
+            $gross = (float) $row->gross_total;
+            $commission = (float) $row->commission_total;
+            $net = (float) $row->net_total;
+            $transfers = (float) $row->transfers_total;
+            $walletBalance = (float) $row->wallet_balance;
+
+            $totalOrdersCount += $ordersCount;
+            $totalGross += $gross;
+            $totalCommission += $commission;
+            $totalNet += $net;
+            $totalTransfers += $transfers;
+            $totalWalletBalance += $walletBalance;
+
+            $rows[] = [
+                $row->provider_id,
+                $row->company_name ?: ($row->trade_name ?: '—'),
+                $row->contract_reference ?: '—',
+                $row->contact_name ?: '—',
+                $row->contact_phone ?: '—',
+                $row->contact_email ?: '—',
+                number_format((float) ($row->service_commission_percent ?? 0), 2, '.', '') . '%',
+                number_format((float) ($row->emergency_commission_percent ?? 0), 2, '.', '') . '%',
+                $ordersCount,
+                number_format($gross, 2, '.', '') . ' ر.س',
+                number_format($commission, 2, '.', '') . ' ر.س',
+                number_format($net, 2, '.', '') . ' ر.س',
+                number_format($transfers, 2, '.', '') . ' ر.س',
+                number_format($walletBalance, 2, '.', '') . ' ر.س',
+            ];
+        }
+
+        $totalRow = [
+            'الإجمالي',
+            'عدد المزودين: ' . $providers->count(),
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            $totalOrdersCount,
+            number_format($totalGross, 2, '.', '') . ' ر.س',
+            number_format($totalCommission, 2, '.', '') . ' ر.س',
+            number_format($totalNet, 2, '.', '') . ' ر.س',
+            number_format($totalTransfers, 2, '.', '') . ' ر.س',
+            number_format($totalWalletBalance, 2, '.', '') . ' ر.س',
+        ];
+
+        $filename = 'provider-wallets-' . date('Y-m-d') . '.xlsx';
+        $generator = app(SimpleXlsxGenerator::class);
+
+        return $generator->download(
+            $filename,
+            'محافظ المزودين',
+            $columns,
+            $rows,
+            $totalRow
+        );
+    }
+
+    /**
+     * بناء استعلام محافظ المزودين المشترك بين شاشة العرض والتصدير.
+     *
+     * @param array<string, mixed> $input
+     * @return Builder
+     */
+    private function balancesQuery(array $input = []): Builder
+    {
+        $commissionsAgg = DB::table('provider_commission_entries')
+            ->selectRaw('provider_profile_id, COALESCE(SUM(gross_amount), 0) as gross_total, COALESCE(SUM(commission_amount), 0) as commission_total, COUNT(id) as orders_count')
+            ->groupBy('provider_profile_id');
+
+        $transfersAgg = DB::table('provider_transfers')
+            ->selectRaw('provider_profile_id, COALESCE(SUM(amount), 0) as transfers_total')
+            ->groupBy('provider_profile_id');
+
+        $walletExpr = '(COALESCE(comm_agg.gross_total, 0) - COALESCE(comm_agg.commission_total, 0) - COALESCE(trans_agg.transfers_total, 0))';
+
         $query = ProviderProfile::query()
             ->join('users', 'provider_profiles.user_id', '=', 'users.id')
+            ->leftJoinSub($commissionsAgg, 'comm_agg', function ($join) {
+                $join->on('provider_profiles.id', '=', 'comm_agg.provider_profile_id');
+            })
+            ->leftJoinSub($transfersAgg, 'trans_agg', function ($join) {
+                $join->on('provider_profiles.id', '=', 'trans_agg.provider_profile_id');
+            })
             ->leftJoin('provider_contracts', function ($join) {
                 $join->on('provider_profiles.id', '=', 'provider_contracts.provider_profile_id')
                     ->whereRaw('provider_contracts.id = (SELECT MAX(pc2.id) FROM provider_contracts as pc2 WHERE pc2.provider_profile_id = provider_profiles.id)');
@@ -68,16 +195,15 @@ class AdminProviderFinanceService
                 'provider_contracts.emergency_commission_percent',
                 'provider_contracts.reference as contract_reference',
             ])
-            ->selectRaw("{$grossSubQuery} as gross_total")
-            ->selectRaw("{$commissionSubQuery} as commission_total")
-            ->selectRaw("({$grossSubQuery} - {$commissionSubQuery}) as net_total")
-            ->selectRaw("{$transfersSubQuery} as transfers_total")
-            ->selectRaw("({$grossSubQuery} - {$commissionSubQuery} - {$transfersSubQuery}) as wallet_balance")
-            ->selectRaw("{$ordersCountSubQuery} as orders_count");
+            ->selectRaw('COALESCE(comm_agg.gross_total, 0) as gross_total')
+            ->selectRaw('COALESCE(comm_agg.commission_total, 0) as commission_total')
+            ->selectRaw('(COALESCE(comm_agg.gross_total, 0) - COALESCE(comm_agg.commission_total, 0)) as net_total')
+            ->selectRaw('COALESCE(trans_agg.transfers_total, 0) as transfers_total')
+            ->selectRaw("{$walletExpr} as wallet_balance")
+            ->selectRaw('COALESCE(comm_agg.orders_count, 0) as orders_count');
 
-        // بحث بالاسم أو الهاتف أو البريد
         if (!empty($input['q'])) {
-            $term = trim($input['q']);
+            $term = trim((string) $input['q']);
             $query->where(function (Builder $q) use ($term) {
                 $q->where('provider_profiles.company_name', 'like', "%{$term}%")
                     ->orWhere('provider_profiles.trade_name', 'like', "%{$term}%")
@@ -87,23 +213,12 @@ class AdminProviderFinanceService
             });
         }
 
-        // فلترة المزودين الذين لديهم رصيد متبقٍ في المحفظة فقط
         if (!empty($input['has_balance'])) {
-            $query->whereRaw("({$grossSubQuery} - {$commissionSubQuery} - {$transfersSubQuery}) > 0");
+            $query->whereRaw("{$walletExpr} > 0");
         }
 
-        // الترتيب: المزودون الأكثر رصيداً متبقياً في المحفظة أولاً
-        $providers = $query->orderByDesc(DB::raw("({$grossSubQuery} - {$commissionSubQuery} - {$transfersSubQuery})"))
-            ->orderByDesc('gross_total')
-            ->paginate((int) ($input['per_page'] ?? 20))
-            ->withQueryString();
-
-        // قائمة المزودين لمودال التحويل المالي السريع
-        $allApprovedProviders = ProviderProfile::query()
-            ->orderBy('company_name')
-            ->get(['id', 'company_name', 'trade_name']);
-
-        return compact('kpis', 'providers', 'allApprovedProviders', 'input');
+        return $query->orderByDesc(DB::raw($walletExpr))
+            ->orderByDesc(DB::raw('COALESCE(comm_agg.gross_total, 0)'));
     }
 
     /**

@@ -13,17 +13,21 @@ use App\Modules\Emergencies\Models\EmergencyProviderAssignment;
 use App\Modules\Emergencies\Models\EmergencyRequest;
 use App\Modules\Emergencies\Models\EmergencyRequestStatus;
 use App\Modules\Emergencies\Models\EmergencyRequestUpdate;
+use App\Modules\Emergencies\Models\EmergencyType;
 use App\Modules\Providers\Models\ProviderCommissionEntry;
 use App\Modules\Providers\Models\ProviderCommissionStatus;
 use App\Modules\Providers\Models\ProviderContract;
 use App\Modules\Providers\Models\ProviderProfile;
+use App\Services\SimpleXlsxGenerator;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 use App\Modules\Identity\Models\User;
 use App\Modules\Identity\Models\Admin;
 use Illuminate\Support\Facades\DB;
 use App\Modules\Emergencies\Events\EmergenciesChanged;
 use App\Modules\Emergencies\Enums\Operation;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /** قواعد عمل Emergencies؛ تستقبل بيانات متحققاً منها دون الاعتماد على HTTP. */
 class AdminEmergencyAdminService
@@ -46,7 +50,130 @@ class AdminEmergencyAdminService
     public function index(array $input, User|\App\Modules\Identity\Models\Admin|null $actor): mixed
     {
         $locale = app()->getLocale();
-        $requests = EmergencyRequest::query()
+        $perPage = (int) ($input['per_page'] ?? 25);
+
+        $requests = $this->buildIndexQuery($input, $locale)
+            ->orderByDesc('emergency_requests.requested_at')
+            ->orderByDesc('emergency_requests.id')
+            ->paginate($perPage)
+            ->withQueryString();
+
+        $providers = ProviderProfile::query()->join('users', 'provider_profiles.user_id', '=', 'users.id')
+            ->where('provider_profiles.is_approved', true)->select('provider_profiles.id', 'provider_profiles.company_name', 'users.name')
+            ->orderBy('provider_profiles.company_name')->get();
+
+        $statuses = EmergencyRequestStatus::query()->leftJoin('emergency_request_status_translations', function ($join) use ($locale) {
+            $join->on('emergency_request_statuses.id', '=', 'emergency_request_status_translations.emergency_request_status_id')
+                ->where('emergency_request_status_translations.locale', '=', $locale);
+        })->select(
+            'emergency_request_statuses.id',
+            'emergency_request_statuses.code',
+            DB::raw("COALESCE(emergency_request_status_translations.name, emergency_request_statuses.code) as name")
+        )->get();
+
+        $types = EmergencyType::query()->leftJoin('emergency_type_translations', function ($join) use ($locale) {
+            $join->on('emergency_types.id', '=', 'emergency_type_translations.emergency_type_id')
+                ->where('emergency_type_translations.locale', '=', $locale);
+        })->select(
+            'emergency_types.id',
+            'emergency_types.code',
+            DB::raw("COALESCE(emergency_type_translations.name, emergency_types.code) as name")
+        )->orderBy('emergency_types.id')->get();
+
+        $technicians = User::query()->where('is_technician', true)
+            ->leftJoin('provider_profiles', 'users.provider_profile_id', '=', 'provider_profiles.id')
+            ->select('users.id', 'users.name', 'users.phone', 'users.provider_profile_id', 'provider_profiles.company_name as provider_name')
+            ->orderBy('users.name')->get();
+
+        return compact('requests', 'providers', 'statuses', 'types', 'technicians', 'input');
+    }
+
+    /**
+     * تصدير طلبات الطوارئ المفلترة إلى ملف إكسل رسمي (.xlsx) يدعم RTL وسطر الإجمالي.
+     *
+     * @param array<string, mixed> $input
+     * @param User|\App\Modules\Identity\Models\Admin|null $actor
+     * @return BinaryFileResponse
+     */
+    public function export(array $input, User|\App\Modules\Identity\Models\Admin|null $actor): BinaryFileResponse
+    {
+        $locale = app()->getLocale();
+        $requests = $this->buildIndexQuery($input, $locale)
+            ->orderByDesc('emergency_requests.requested_at')
+            ->orderByDesc('emergency_requests.id')
+            ->get();
+
+        $columns = [
+            ['title' => 'المرجع', 'width' => 18, 'align' => 'center'],
+            ['title' => 'العميل', 'width' => 26, 'align' => 'right'],
+            ['title' => 'رقم الجوال', 'width' => 18, 'align' => 'center'],
+            ['title' => 'المنزل / العقار', 'width' => 24, 'align' => 'right'],
+            ['title' => 'نوع الطوارئ', 'width' => 22, 'align' => 'center'],
+            ['title' => 'تفاصيل الموقع', 'width' => 30, 'align' => 'right'],
+            ['title' => 'الوصف', 'width' => 32, 'align' => 'right'],
+            ['title' => 'الحالة', 'width' => 20, 'align' => 'center'],
+            ['title' => 'مزود الخدمة', 'width' => 28, 'align' => 'right'],
+            ['title' => 'الفني / المندوب', 'width' => 22, 'align' => 'right'],
+            ['title' => 'تاريخ ووقت الطلب', 'width' => 22, 'align' => 'center'],
+        ];
+
+        $rows = [];
+        foreach ($requests as $item) {
+            $requestedAt = $item->requested_at
+                ? (is_string($item->requested_at) ? $item->requested_at : $item->requested_at->format('Y-m-d H:i'))
+                : '—';
+
+            $rows[] = [
+                '#' . ($item->reference ?: $item->id),
+                $item->resident_name ?: '—',
+                $item->contact_phone ?: ($item->resident_phone ?: '—'),
+                $item->home_name ?: '—',
+                $item->type_name ?: '—',
+                $item->location_details ?: '—',
+                $item->description ?: '',
+                $item->status_name ?: '—',
+                $item->provider_name ?: 'غير معيّن',
+                $item->technician_name ?: '—',
+                $requestedAt,
+            ];
+        }
+
+        $totalRow = [
+            'الإجمالي',
+            'عدد الطلبات: ' . $requests->count(),
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+        ];
+
+        $filename = 'emergency-requests-' . date('Y-m-d') . '.xlsx';
+        $generator = app(SimpleXlsxGenerator::class);
+
+        return $generator->download(
+            $filename,
+            'طلبات الطوارئ',
+            $columns,
+            $rows,
+            $totalRow
+        );
+    }
+
+    /**
+     * بناء استعلام طلبات الطوارئ المشترك بين شاشة العرض والتصدير مع جميع الفلاتر.
+     *
+     * @param array<string, mixed> $input
+     * @param string $locale
+     * @return Builder
+     */
+    private function buildIndexQuery(array $input, string $locale): Builder
+    {
+        $query = EmergencyRequest::query()
             ->leftJoin('users', 'emergency_requests.resident_id', '=', 'users.id')
             ->leftJoin('homes', 'emergency_requests.home_id', '=', 'homes.id')
             ->leftJoin('emergency_types', 'emergency_requests.emergency_type_id', '=', 'emergency_types.id')
@@ -76,27 +203,58 @@ class AdminEmergencyAdminService
                 'technicians.id as technician_id',
                 'technicians.name as technician_name',
                 'technicians.phone as technician_phone'
-            )->orderByDesc('emergency_requests.requested_at')->paginate(25);
+            );
 
-        $providers = ProviderProfile::query()->join('users', 'provider_profiles.user_id', '=', 'users.id')
-            ->where('provider_profiles.is_approved', true)->select('provider_profiles.id', 'provider_profiles.company_name', 'users.name')
-            ->orderBy('provider_profiles.company_name')->get();
+        if (!empty($input['q'])) {
+            $term = trim((string) $input['q']);
+            $query->where(function (Builder $q) use ($term) {
+                $q->where('emergency_requests.reference', 'like', "%{$term}%")
+                    ->orWhere('emergency_requests.contact_phone', 'like', "%{$term}%")
+                    ->orWhere('users.name', 'like', "%{$term}%")
+                    ->orWhere('users.phone', 'like', "%{$term}%")
+                    ->orWhere('homes.name', 'like', "%{$term}%")
+                    ->orWhere('emergency_requests.location_details', 'like', "%{$term}%")
+                    ->orWhere('emergency_requests.description', 'like', "%{$term}%");
+            });
+        }
 
-        $statuses = EmergencyRequestStatus::query()->leftJoin('emergency_request_status_translations', function ($join) use ($locale) {
-            $join->on('emergency_request_statuses.id', '=', 'emergency_request_status_translations.emergency_request_status_id')
-                ->where('emergency_request_status_translations.locale', '=', $locale);
-        })->select(
-            'emergency_request_statuses.id',
-            'emergency_request_statuses.code',
-            DB::raw("COALESCE(emergency_request_status_translations.name, emergency_request_statuses.code) as name")
-        )->get();
+        if (!empty($input['resident_home_id'])) {
+            $query->where('emergency_requests.home_id', (int) $input['resident_home_id']);
+        }
 
-        $technicians = User::query()->where('is_technician', true)
-            ->leftJoin('provider_profiles', 'users.provider_profile_id', '=', 'provider_profiles.id')
-            ->select('users.id', 'users.name', 'users.phone', 'users.provider_profile_id', 'provider_profiles.company_name as provider_name')
-            ->orderBy('users.name')->get();
+        if (!empty($input['emergency_type_id'])) {
+            $query->where('emergency_requests.emergency_type_id', (int) $input['emergency_type_id']);
+        }
 
-        return compact('requests', 'providers', 'statuses', 'technicians');
+        if (!empty($input['status_id'])) {
+            $query->where('emergency_requests.status_id', (int) $input['status_id']);
+        }
+
+        if (!empty($input['provider_id'])) {
+            if ($input['provider_id'] === 'unassigned') {
+                $query->whereNull('emergency_provider_assignments.provider_profile_id');
+            } elseif (ctype_digit((string) $input['provider_id'])) {
+                $query->where('emergency_provider_assignments.provider_profile_id', (int) $input['provider_id']);
+            }
+        }
+
+        if (!empty($input['technician_id'])) {
+            if ($input['technician_id'] === 'unassigned') {
+                $query->whereNull('emergency_requests.handled_by');
+            } elseif (ctype_digit((string) $input['technician_id'])) {
+                $query->where('emergency_requests.handled_by', (int) $input['technician_id']);
+            }
+        }
+
+        if (!empty($input['date_from'])) {
+            $query->where('emergency_requests.requested_at', '>=', $input['date_from'] . ' 00:00:00');
+        }
+
+        if (!empty($input['date_to'])) {
+            $query->where('emergency_requests.requested_at', '<=', $input['date_to'] . ' 23:59:59');
+        }
+
+        return $query;
     }
 
     /**

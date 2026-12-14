@@ -1,9 +1,10 @@
 <?php
 namespace App\Modules\Properties\Services;
 use App\Modules\Properties\Models\{City, Home};
-use App\Modules\Identity\Models\Admin;
+use App\Modules\Identity\Models\{Admin, User};
 use App\Modules\Properties\Events\PropertiesChanged;
 use App\Modules\Properties\Enums\Operation;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 /** حفظ المبنى والشقق في معاملة واحدة مع حماية الشقق المرتبطة بالسكان. */
@@ -12,7 +13,95 @@ class AdminHomeService
     /** @param array<string,mixed> $input @param Admin|null $actor @return array<string,mixed> */
     public function index(array $input, ?Admin $actor): array
     {
-        return ['homes'=>Home::with('city.translations')->withCount(['residents','units'])->latest()->paginate(15)];
+        $query = Home::with('city.translations')->withCount(['residents', 'units']);
+
+        if (!empty($input['q'])) {
+            $term = trim((string) $input['q']);
+            $query->where(function (Builder $q) use ($term) {
+                $q->where('homes.name', 'like', "%{$term}%")
+                    ->orWhere('homes.property_code', 'like', "%{$term}%")
+                    ->orWhere('homes.district', 'like', "%{$term}%")
+                    ->orWhere('homes.address', 'like', "%{$term}%")
+                    ->orWhereHas('residents', function (Builder $rq) use ($term) {
+                        $rq->where('users.name', 'like', "%{$term}%")
+                            ->orWhere('users.phone', 'like', "%{$term}%");
+                    });
+            });
+        }
+
+        if (!empty($input['city_id'])) {
+            $query->where('homes.city_id', (int) $input['city_id']);
+        }
+
+        if (!empty($input['resident_id'])) {
+            $residentId = (int) $input['resident_id'];
+            $query->whereHas('residents', fn (Builder $rq) => $rq->where('users.id', $residentId));
+        }
+
+        if (($input['residents_filter'] ?? '') === 'with') {
+            $query->whereHas('residents');
+        } elseif (($input['residents_filter'] ?? '') === 'without') {
+            $query->whereDoesntHave('residents');
+        }
+
+        $perPage = (int) ($input['per_page'] ?? 15);
+        $homes = $query->latest()->paginate($perPage)->withQueryString();
+
+        $locale = app()->getLocale();
+        $cities = City::available()
+            ->leftJoin('city_translations', function ($join) use ($locale) {
+                $join->on('cities.id', '=', 'city_translations.city_id')
+                    ->where('city_translations.locale', '=', $locale);
+            })
+            ->select([
+                'cities.id',
+                DB::raw('COALESCE(city_translations.name, cities.code) as name'),
+            ])
+            ->orderBy('name')
+            ->toBase()
+            ->get();
+
+        $residents = User::query()
+            ->whereIn('users.id', DB::table('resident_homes')->select('user_id')->distinct())
+            ->orderBy('users.name')
+            ->get(['users.id', 'users.name', 'users.phone']);
+
+        return compact('homes', 'cities', 'residents', 'input');
+    }
+
+    /**
+     * جلب قائمة السكان المرتبطين بمبنى معين 
+     * @param int $homeId
+     * @return array<string, mixed>
+     */
+    public function residents(int $homeId): array
+    {
+        $home = Home::query()->findOrFail($homeId);
+
+        $residents = $home->residents()
+            ->select(['users.id', 'users.name', 'users.phone', 'users.email'])
+            ->orderByDesc('resident_homes.is_primary')
+            ->orderBy('users.name')
+            ->get()
+            ->map(fn (User $u) => [
+                'id' => $u->id,
+                'name' => $u->name ?: '—',
+                'phone' => $u->phone ?: '—',
+                'email' => $u->email ?: '—',
+                'unit_label' => $u->pivot?->unit_label ?: '—',
+                'is_primary' => (bool) ($u->pivot?->is_primary ?? false),
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'home' => [
+                'id' => $home->id,
+                'name' => $home->name,
+                'property_code' => $home->property_code,
+            ],
+            'residents' => $residents,
+        ];
     }
     /** @param int|null $id @return array<string,mixed> @throws \Throwable */
     public function form(?int $id = null): array

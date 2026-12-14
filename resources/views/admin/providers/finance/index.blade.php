@@ -72,14 +72,24 @@
 
 <main class="container-xxl px-3 px-lg-4 py-4">
     {{-- Header & Title --}}
-    <div class="mb-4">
-        <h1 class="h3 fw-bold text-dark mb-1 d-flex align-items-center gap-2">
-            <i class="fa-solid fa-wallet text-orange" style="color: #FB822F;"></i>
-            {{ __('Provider wallets & balances') }}
-        </h1>
-        <p class="text-secondary small mb-0">
-            {{ __('Monitor provider balances: total orders, commissions, net provider amounts, bank payouts, and remaining wallet balance.') }}
-        </p>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h1 class="h3 fw-bold text-dark mb-1 d-flex align-items-center gap-2">
+                <i class="fa-solid fa-wallet text-orange" style="color: #FB822F;"></i>
+                {{ __('Provider wallets & balances') }}
+            </h1>
+            <p class="text-secondary small mb-0">
+                {{ __('Monitor provider balances: total orders, commissions, net provider amounts, bank payouts, and remaining wallet balance.') }}
+            </p>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <a href="{{ route('admin.providers.finance.export', request()->query()) }}"
+               class="btn btn-outline-success px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2 shadow-sm"
+               title="{{ __('Export to Excel') }}">
+                <i class="fa-solid fa-file-excel"></i>
+                <span>{{ __('Export Excel') }}</span>
+            </a>
+        </div>
     </div>
 
     {{-- Alert Status --}}

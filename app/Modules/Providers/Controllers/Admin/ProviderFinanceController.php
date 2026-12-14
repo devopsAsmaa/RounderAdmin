@@ -26,6 +26,14 @@ class ProviderFinanceController extends Controller
     }
 
     /**
+     * تصدير محافظ وأرصدة المزودين إلى ملف Excel (.xlsx) مع سطر الإجمالي.
+     */
+    public function exportBalances(Request $request): BinaryFileResponse
+    {
+        return $this->financeService->exportBalances($request->query());
+    }
+
+    /**
      * عرض محفظة الأدمن والمركز المالي للمنصة.
      */
     public function adminWallet(): RedirectResponse

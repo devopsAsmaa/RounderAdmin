@@ -11,8 +11,7 @@ Broadcast::channel('admin.technicians-tracking', function ($user): bool {
         return false;
     }
 
-    return app(AdminPermissionService::class)->allows(
-        $user,
-        DashboardSection::Providers->value.'.'.PermissionAction::View->value
-    );
+    $perms = app(AdminPermissionService::class);
+
+    return $perms->allows($user, DashboardSection::TechniciansMap->value.'.'.PermissionAction::View->value);
 });

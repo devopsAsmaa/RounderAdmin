@@ -36,9 +36,35 @@ class AdminAuthService
     public function landingRoute(): string
     {
         $access=app(\App\Modules\Access\Services\AdminPermissionService::class);
-        foreach (['admin.dashboard','admin.providers.index','admin.realestate.index','admin.services.index',
-            'admin.packages.index','admin.package-features.index','admin.subscriptions.index','admin.content.index',
-            'admin.service-orders.index','admin.emergencies.index','admin.users.index','admin.permissions.index','admin.about'] as $route) {
+        foreach ([
+            'admin.dashboard',
+            'admin.providers.index',
+            'admin.technicians.index',
+            'admin.technicians.map',
+            'admin.providers.finance.index',
+            'admin.providers.transfers.index',
+            'admin.providers.commissions.index',
+            'admin.residents.index',
+            'admin.realestate.index',
+            'admin.regions.index',
+            'admin.cities.index',
+            'admin.service-categories.index',
+            'admin.services.index',
+            'admin.sub-services.index',
+            'admin.prices.index',
+            'admin.packages.index',
+            'admin.package-features.index',
+            'admin.subscriptions.index',
+            'admin.content.index',
+            'admin.service-orders.index',
+            'admin.emergencies.index',
+            'admin.users.index',
+            'admin.permissions.index',
+            'admin.company-settings.edit',
+            'admin.pages.index',
+            'admin.faqs.index',
+            'admin.about',
+        ] as $route) {
             if ($access->allowsRoute(Auth::user(),$route,'GET')) return $route;
         }
         return 'admin.dashboard';
