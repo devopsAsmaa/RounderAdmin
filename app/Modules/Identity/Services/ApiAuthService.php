@@ -636,6 +636,9 @@ class ApiAuthService
             return $technician;
         });
 
+        $tracking = app(\App\Modules\Notifications\Services\TechnicianOverstayService::class)
+            ->trackingStatusForTechnician((int) $updated->id);
+
         return [
             'status' => true,
             'message' => __('Location updated successfully.'),
@@ -643,6 +646,8 @@ class ApiAuthService
                 'latitude' => $updated->latitude !== null ? (float) $updated->latitude : null,
                 'longitude' => $updated->longitude !== null ? (float) $updated->longitude : null,
                 'location_updated_at' => $updated->location_updated_at?->toIso8601String(),
+                'should_track_location' => $tracking['should_track_location'],
+                'tracking_status' => $tracking['tracking_status'],
             ],
         ];
     }

@@ -316,4 +316,36 @@ class TechnicianOverstayAlertTest extends TestCase
         $this->assertGreaterThanOrEqual(1, $triggered);
         $this->assertSame(TechnicianLocationStay::STATUS_OVERSTAY_ACTIVE, $stayShort->fresh()->status);
     }
+
+    public function test_location_endpoint_returns_should_track_location_until_technician_leaves(): void
+    {
+        Event::fake([TechnicianLocationUpdated::class]);
+
+        $setup = $this->createProviderWithTechnician();
+        $tech = $setup['technician'];
+        $service = app(TechnicianOverstayService::class);
+
+        $stay = $service->startMonitoring($tech, null, 'booking', 9903, 30);
+        $stay->forceFill(['home_latitude' => 24.71360, 'home_longitude' => 46.67530])->save();
+
+        // Inside site -> should_track_location = true
+        $this->actingAs($tech, 'sanctum')
+            ->postJson('/api/v1/technician/location', [
+                'latitude' => 24.71360,
+                'longitude' => 46.67530,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.should_track_location', true)
+            ->assertJsonPath('data.tracking_status', TechnicianLocationStay::STATUS_MONITORING);
+
+        // Outside exit radius (>150m) -> tracking ends, should_track_location = false
+        $this->actingAs($tech, 'sanctum')
+            ->postJson('/api/v1/technician/location', [
+                'latitude' => 24.72000,
+                'longitude' => 46.68000,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.should_track_location', false)
+            ->assertJsonPath('data.tracking_status', 'stopped');
+    }
 }

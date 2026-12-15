@@ -397,6 +397,36 @@ class TechnicianOverstayService
         return $map[$technicianId] ?? $this->formatOverstay(null);
     }
 
+    /**
+     * حالة التتبع الحالية للفني لإبلاغ تطبيق الموبايل باستمرار أو إيقاف إرسال الموقع.
+     *
+     * @return array{should_track_location: bool, tracking_status: string}
+     */
+    public function trackingStatusForTechnician(int $technicianId): array
+    {
+        if (!$this->hasStaysTable()) {
+            return [
+                'should_track_location' => false,
+                'tracking_status' => 'stopped',
+            ];
+        }
+
+        $activeStay = TechnicianLocationStay::query()
+            ->where('technician_id', $technicianId)
+            ->whereIn('status', [
+                TechnicianLocationStay::STATUS_MONITORING,
+                TechnicianLocationStay::STATUS_OVERSTAY_ACTIVE,
+            ])
+            ->whereNull('left_at')
+            ->orderByDesc('id')
+            ->first(['id', 'status']);
+
+        return [
+            'should_track_location' => $activeStay !== null,
+            'tracking_status' => $activeStay ? $activeStay->status : 'stopped',
+        ];
+    }
+
     /** @return array<string, mixed> */
     public function formatOverstay(?TechnicianLocationStay $stay): array
     {
