@@ -26,7 +26,7 @@
     {{-- Main Panel Form --}}
     <div class="panel p-3 p-lg-4 shadow-sm" style="border-top: 3px solid var(--orange, #fb822f); border-radius: 14px;">
         @adminCan('admin.packages.services.update', 'PUT')
-        <form method="post" enctype="multipart/form-data" action="{{ route('admin.packages.services.update', $service->id) }}">
+        <form method="post" action="{{ route('admin.packages.services.update', $service->id) }}">
             @csrf
             @method('PUT')
 
@@ -37,7 +37,7 @@
                     <span>{{ __('Basic settings') }}</span>
                 </h6>
                 <div class="row g-3">
-                    <div class="col-md-3">
+                    <div class="col-md-4">
                         <label for="category" class="form-label small fw-semibold text-secondary">
                             <i class="fa-solid fa-layer-group text-rounder-orange me-1"></i> {{ __('Category') }} <span class="text-danger">*</span>
                         </label>
@@ -53,7 +53,7 @@
                         @enderror
                     </div>
 
-                    <div class="col-md-2">
+                    <div class="col-md-3">
                         <label for="code" class="form-label small fw-semibold text-secondary">
                             {{ __('Service code') }} <span class="text-danger">*</span>
                         </label>
@@ -68,7 +68,7 @@
                         @enderror
                     </div>
 
-                    <div class="col-md-2">
+                    <div class="col-md-3">
                         <label for="icon" class="form-label small fw-semibold text-secondary">
                             <i class="fa-solid fa-icons text-rounder-orange me-1"></i> {{ __('Icon') }}
                         </label>
@@ -88,21 +88,6 @@
                         @enderror
                     </div>
 
-                    <div class="col-md-3">
-                        <label for="price" class="form-label small fw-semibold text-secondary">
-                            {{ __('Customer price before discount') }} <span class="text-danger">*</span>
-                        </label>
-                        <div class="input-group">
-                            <span class="input-group-text bg-white text-secondary border-end-0" style="border-radius: 0 10px 10px 0;">
-                                <i class="fa-solid fa-money-bill-wave"></i>
-                            </span>
-                            <input id="price" name="base_price" type="number" min="0" max="9999999999.99" step=".01" class="form-control border-start-0 font-monospace @error('base_price') is-invalid @enderror" value="{{ old('base_price', $service->price_before_discount ?? $service->base_price) }}" required style="border-radius: 10px 0 0 10px;">
-                        </div>
-                        @error('base_price')
-                            <div class="invalid-feedback d-block">{{ $message }}</div>
-                        @enderror
-                    </div>
-
                     <div class="col-md-2">
                         <label for="active" class="form-label small fw-semibold text-secondary">
                             <i class="fa-solid fa-toggle-on text-rounder-orange me-1"></i> {{ __('Status') }}
@@ -115,9 +100,6 @@
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
                     </div>
-
-                    {{-- Pricing and Discount Fields --}}
-                    @include('admin.packages.partials.pricing', ['item' => $service, 'priceField' => 'base_price'])
                 </div>
             </div>
 

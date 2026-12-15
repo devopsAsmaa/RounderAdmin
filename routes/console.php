@@ -13,4 +13,8 @@ Artisan::command('technicians:check-overstays', function (TechnicianOverstayServ
     $this->info("Checked pending technician stays. Triggered alerts: {$count}");
 })->purpose('Trigger overstay alerts for technicians staying >30m at a customer location');
 
-Schedule::command('technicians:check-overstays')->everyFiveMinutes();
+// Schedule::command('technicians:check-overstays')->everyFiveMinutes();
+Schedule::command('technicians:check-overstays')
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/overstay.log'));

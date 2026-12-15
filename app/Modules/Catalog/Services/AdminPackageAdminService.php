@@ -150,6 +150,10 @@ class AdminPackageAdminService
         
         
 
+        if (!array_key_exists('base_price', $data) || $data['base_price'] === null) {
+            $data['base_price'] = '0';
+        }
+
         $attributes = $this->catalogAttributes($data, 'base_price');
         DB::transaction(function () use ($data, $attributes) {
             $serviceId = Service::query()->create([
@@ -305,7 +309,9 @@ class AdminPackageAdminService
         // FormRequest سبق أن وحّد الكود قبل التحقق من التفرد.
         
         
-        $attributes = $this->catalogAttributes($data, 'base_price');
+        $attributes = (array_key_exists('base_price', $data) && $data['base_price'] !== null)
+            ? $this->catalogAttributes($data, 'base_price')
+            : [];
         DB::transaction(function () use ($serviceId, $data, $attributes) {
             DomainViolation::unless(Service::query()->where('id', $serviceId)->lockForUpdate()->first(), FailureReason::NotFound);
             // Catalogue edits never rewrite prices already recorded on orders.

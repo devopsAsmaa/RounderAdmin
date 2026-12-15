@@ -41,7 +41,7 @@ class ApiBookingService
      */
     public function index(array $input, ?User $actor): mixed
     {
-        $query = Booking::with(['home', 'service.translations', 'subService.translations', 'status.translations', 'serviceProvider.user', 'rating', 'bookingMedia'])
+        $query = Booking::with(['home', 'service.translations', 'subService.translations', 'status.translations', 'serviceProvider.user', 'rating', 'bookingMedia', 'payments.status'])
             ->where('resident_id', $actor->id);
 
         if (!empty($input['status_id'])) {
@@ -72,6 +72,7 @@ class ApiBookingService
             ] : null;
 
             $existingRating = $booking->rating;
+            $paymentState = $booking->paymentState();
 
             return [
                 'id' => $booking->id,
@@ -86,6 +87,9 @@ class ApiBookingService
                 'status_name' => $stageName,
                 'scheduled_at' => $booking->scheduled_at,
                 'total_amount' => $booking->total_amount,
+                'payment_status' => $paymentState,
+                'is_paid' => $paymentState === 'paid',
+                'can_pay' => $paymentState !== 'paid' && $code !== BookingStatusCode::Cancelled->value && $booking->total_amount > 0,
                 'service_provider_id' => $booking->service_provider_id,
                 'service_provider_name' => $provider?->company_name,
                 'service_provider' => $providerData,
@@ -138,7 +142,8 @@ class ApiBookingService
             'serviceProvider.user',
             'rating',
             'bookingMedia',
-            'statusHistory'
+            'statusHistory',
+            'payments.status'
         ])
         ->where('resident_id', $actor->id)
         ->findOrFail($bookingId);
@@ -157,6 +162,7 @@ class ApiBookingService
         ] : null;
 
         $existingRating = $booking->rating;
+        $paymentState = $booking->paymentState();
 
         return [
             'data' => [
@@ -178,6 +184,9 @@ class ApiBookingService
                 ],
                 'scheduled_at' => $booking->scheduled_at,
                 'total_amount' => $booking->total_amount,
+                'payment_status' => $paymentState,
+                'is_paid' => $paymentState === 'paid',
+                'can_pay' => $paymentState !== 'paid' && $code !== BookingStatusCode::Cancelled->value && $booking->total_amount > 0,
                 'service_provider_id' => $booking->service_provider_id,
                 'service_provider_name' => $provider?->company_name,
                 'service_provider' => $providerData,
@@ -609,7 +618,14 @@ class ApiBookingService
             return $booking;
         });
 
-        return ['data' => $booking->load(['service.translations', 'subService.translations', 'status.translations', 'serviceProvider.user', 'home', 'bookingMedia'])];
+        $booking->load(['service.translations', 'subService.translations', 'status.translations', 'serviceProvider.user', 'home', 'bookingMedia']);
+
+        // الحجز الجديد لم تبدأ له أي عملية دفع.
+        return ['data' => array_merge($booking->toArray(), [
+            'payment_status' => 'unpaid',
+            'is_paid' => false,
+            'can_pay' => $booking->total_amount > 0,
+        ])];
     }
 
     /**

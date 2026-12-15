@@ -25,7 +25,7 @@
     {{-- Main Panel Form --}}
     <div class="panel p-3 p-lg-4 shadow-sm" style="border-top: 3px solid var(--orange, #fb822f); border-radius: 14px;">
         @adminCan('admin.packages.services.store', 'POST')
-        <form method="post" enctype="multipart/form-data" action="{{ route('admin.packages.services.store') }}">
+        <form method="post" action="{{ route('admin.packages.services.store') }}">
             @csrf
 
             {{-- 1. Basic Settings --}}
@@ -35,7 +35,7 @@
                     <span>{{ __('Basic settings') }}</span>
                 </h6>
                 <div class="row g-3">
-                    <div class="col-md-3">
+                    <div class="col-md-4">
                         <label class="form-label small fw-semibold text-secondary">
                             <i class="fa-solid fa-layer-group text-rounder-orange me-1"></i> {{ __('Category') }} <span class="text-danger">*</span>
                         </label>
@@ -52,7 +52,7 @@
                         @enderror
                     </div>
 
-                    <div class="col-md-2">
+                    <div class="col-md-3">
                         <label class="form-label small fw-semibold text-secondary">
                             {{ __('Service code') }} <span class="text-danger">*</span>
                         </label>
@@ -67,7 +67,7 @@
                         @enderror
                     </div>
 
-                    <div class="col-md-2">
+                    <div class="col-md-3">
                         <label class="form-label small fw-semibold text-secondary">
                             <i class="fa-solid fa-icons text-rounder-orange me-1"></i> {{ __('Icon') }}
                         </label>
@@ -87,21 +87,6 @@
                         @enderror
                     </div>
 
-                    <div class="col-md-3">
-                        <label class="form-label small fw-semibold text-secondary">
-                            {{ __('Customer price before discount') }} <span class="text-danger">*</span>
-                        </label>
-                        <div class="input-group">
-                            <span class="input-group-text bg-white text-secondary border-end-0" style="border-radius: 0 10px 10px 0;">
-                                <i class="fa-solid fa-money-bill-wave"></i>
-                            </span>
-                            <input name="base_price" value="{{ old('base_price') }}" class="form-control border-start-0 font-monospace @error('base_price') is-invalid @enderror" type="number" step=".01" min="0" required placeholder="0.00" style="border-radius: 10px 0 0 10px;">
-                        </div>
-                        @error('base_price')
-                            <div class="invalid-feedback d-block">{{ $message }}</div>
-                        @enderror
-                    </div>
-
                     <div class="col-md-2">
                         <label class="form-label small fw-semibold text-secondary">
                             <i class="fa-solid fa-toggle-on text-rounder-orange me-1"></i> {{ __('Status') }}
@@ -114,9 +99,6 @@
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
                     </div>
-
-                    {{-- Pricing and Discount Fields --}}
-                    @include('admin.packages.partials.pricing', ['item' => null, 'priceField' => 'base_price'])
                 </div>
             </div>
 

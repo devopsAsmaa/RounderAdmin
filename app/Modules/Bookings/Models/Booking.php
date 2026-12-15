@@ -246,4 +246,16 @@ class Booking extends Model
         return $this->hasOne(BookingProviderAssignment::class, 'booking_id');
     }
 
+    /** حالة دفع الحجز: unpaid أو pending أو failed أو paid أو refunded. */
+    public function paymentState(): string
+    {
+        $codes = $this->payments->sortByDesc('id')->map(fn ($p) => $p->status->code);
+
+        // أي دفعة ناجحة تعني مدفوع، حتى لو بعدها محاولة لم تكتمل.
+        if ($codes->contains('paid')) {
+            return 'paid';
+        }
+
+        return $codes->first() ?? 'unpaid';
+    }
 }
