@@ -16,6 +16,7 @@ class EmergencyType extends Model
     protected $fillable = [
         'code',
         'is_active',
+        'estimated_time_minutes',
     ];
 
     /**
@@ -26,6 +27,7 @@ class EmergencyType extends Model
     {
         return [
             'is_active' => 'boolean',
+            'estimated_time_minutes' => 'integer',
         ];
     }
 

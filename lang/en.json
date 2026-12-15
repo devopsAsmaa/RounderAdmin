@@ -1220,5 +1220,9 @@
     "Search by name, phone, unit...": "Search by name, phone, unit...",
     "No residents linked to this home yet.": "No residents linked to this home yet.",
     "Total residents": "Total residents",
-    "Failed to load residents. Please try again.": "Failed to load residents. Please try again."
+    "Failed to load residents. Please try again.": "Failed to load residents. Please try again.",
+    "Expected technician repair time (minutes)": "Expected technician repair time (minutes)",
+    "minutes": "minutes",
+    "Expected time": "Expected time",
+    "Overstay alert (exceeded expected service time)": "Overstay alert (exceeded expected service time)"
 }

@@ -1375,5 +1375,9 @@
     "Search by name, phone, unit...": "بحث بالاسم، الجوال، رقم الوحدة...",
     "No residents linked to this home yet.": "لا يوجد سكان مرتبطون بهذا المبنى حتى الآن.",
     "Total residents": "إجمالي السكان",
-    "Failed to load residents. Please try again.": "تعذر تحميل قائمة السكان. يرجى المحاولة مرة أخرى."
+    "Failed to load residents. Please try again.": "تعذر تحميل قائمة السكان. يرجى المحاولة مرة أخرى.",
+    "Expected technician repair time (minutes)": "الوقت المتوقع لتصليح الخدمة من الفني (بالدقائق)",
+    "minutes": "دقيقة",
+    "Expected time": "الوقت المتوقع",
+    "Overstay alert (exceeded expected service time)": "تنبيه تجاوز البقاء (تجاوز الوقت المتوقع للخدمة)"
 }

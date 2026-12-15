@@ -286,4 +286,34 @@ class TechnicianOverstayAlertTest extends TestCase
 
         $this->assertSame($adminA->id, $activeStay->fresh()->resolved_by_admin_id);
     }
+
+    public function test_booking_overstay_uses_sub_service_estimated_time_minutes(): void
+    {
+        Event::fake([TechnicianLocationUpdated::class]);
+
+        $setup = $this->createProviderWithTechnician();
+        $tech = $setup['technician'];
+        $service = app(TechnicianOverstayService::class);
+
+        // 1. Sub-service with 45 minutes: does NOT trigger at 35 minutes, triggers at 46 minutes
+        $stayLong = $service->startMonitoring($tech, null, 'booking', 9901, 45);
+        $this->assertSame(45, $stayLong->threshold_minutes);
+
+        $stayLong->forceFill(['entered_at' => now()->subMinutes(35)])->save();
+        $service->evaluateLocation($tech, 24.71360, 46.67530);
+        $this->assertSame(TechnicianLocationStay::STATUS_MONITORING, $stayLong->fresh()->status);
+
+        $stayLong->forceFill(['entered_at' => now()->subMinutes(46)])->save();
+        $service->evaluateLocation($tech, 24.71360, 46.67530);
+        $this->assertSame(TechnicianLocationStay::STATUS_OVERSTAY_ACTIVE, $stayLong->fresh()->status);
+
+        // 2. Sub-service with 15 minutes: triggers via checkPendingOverstays after 16 minutes
+        $stayShort = $service->startMonitoring($tech, null, 'booking', 9902, 15);
+        $this->assertSame(15, $stayShort->threshold_minutes);
+
+        $stayShort->forceFill(['entered_at' => now()->subMinutes(16)])->save();
+        $triggered = $service->checkPendingOverstays();
+        $this->assertGreaterThanOrEqual(1, $triggered);
+        $this->assertSame(TechnicianLocationStay::STATUS_OVERSTAY_ACTIVE, $stayShort->fresh()->status);
+    }
 }

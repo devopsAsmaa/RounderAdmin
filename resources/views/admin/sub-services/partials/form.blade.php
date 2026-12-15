@@ -95,6 +95,27 @@
                     <div class="invalid-feedback d-block">{{ $message }}</div>
                 @enderror
             </div>
+
+            <div class="col-12 col-md-6">
+                <label class="form-label small fw-semibold text-secondary">
+                    <i class="fa-regular fa-clock text-rounder-orange me-1"></i> {{ __('Expected technician repair time (minutes)') }}
+                </label>
+                <div class="input-group">
+                    <input name="estimated_time_minutes"
+                           type="number"
+                           min="1"
+                           max="10080"
+                           value="{{ old('estimated_time_minutes', $subService?->estimated_time_minutes ?? 30) }}"
+                           class="form-control font-monospace @error('estimated_time_minutes') is-invalid @enderror"
+                           style="border-radius: 0 10px 10px 0;">
+                    <span class="input-group-text bg-white text-secondary" style="border-radius: 10px 0 0 10px;">
+                        {{ __('minutes') }}
+                    </span>
+                </div>
+                @error('estimated_time_minutes')
+                    <div class="invalid-feedback d-block">{{ $message }}</div>
+                @enderror
+            </div>
         </div>
     </div>
 

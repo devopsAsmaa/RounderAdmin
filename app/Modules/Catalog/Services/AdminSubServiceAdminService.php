@@ -78,6 +78,7 @@ class AdminSubServiceAdminService
                 'service_id' => $data['service_id'],
                 'code' => $data['code'],
                 'sort_order' => $data['sort_order'] ?? 0,
+                'estimated_time_minutes' => (int) ($data['estimated_time_minutes'] ?? 30),
                 'is_active' => (bool) ($data['is_active'] ?? true),
                 'image_path' => $this->storeImage($data['image'] ?? null),
             ]);
@@ -105,6 +106,7 @@ class AdminSubServiceAdminService
                 'service_id' => $data['service_id'],
                 'code' => $data['code'],
                 'sort_order' => $data['sort_order'] ?? 0,
+                'estimated_time_minutes' => (int) ($data['estimated_time_minutes'] ?? $subService->estimated_time_minutes ?? 30),
                 'is_active' => (bool) ($data['is_active'] ?? false),
             ];
 

@@ -94,6 +94,7 @@ class AdminEmergencyTypeService
 
             $emergencyType = EmergencyType::query()->create([
                 'code' => $code,
+                'estimated_time_minutes' => (int) ($data['estimated_time_minutes'] ?? 30),
                 'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
             ]);
 
@@ -120,6 +121,7 @@ class AdminEmergencyTypeService
             $emergencyType = EmergencyType::query()->lockForUpdate()->findOrFail($typeId);
 
             $updateData = [
+                'estimated_time_minutes' => (int) ($data['estimated_time_minutes'] ?? $emergencyType->estimated_time_minutes ?? 30),
                 'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : $emergencyType->is_active,
             ];
 

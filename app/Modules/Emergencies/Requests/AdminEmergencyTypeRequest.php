@@ -35,6 +35,7 @@ class AdminEmergencyTypeRequest extends AdminRequest
             'name_ar' => ['required', 'string', 'max:120'],
             'name_en' => ['nullable', 'string', 'max:120'],
             'name_ur' => ['nullable', 'string', 'max:120'],
+            'estimated_time_minutes' => ['nullable', 'integer', 'min:1', 'max:10080'],
             'is_active' => ['nullable', 'boolean'],
         ];
     }

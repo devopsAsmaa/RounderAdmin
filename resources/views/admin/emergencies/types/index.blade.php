@@ -77,6 +77,7 @@
                         <th>{{ __('Emergency type name') }}</th>
                         <th style="width: 170px;">{{ __('Code') }}</th>
                         <th style="width: 190px;">{{ __('Linked requests count') }}</th>
+                        <th style="width: 150px;">{{ __('Expected time') }}</th>
                         <th style="width: 130px;">{{ __('Status') }}</th>
                         <th class="text-end" style="width: 170px;">{{ __('Actions') }}</th>
                     </tr>
@@ -115,6 +116,12 @@
                                 </span>
                             </td>
                             <td>
+                                <span class="badge bg-warning-subtle text-dark border border-warning-subtle font-monospace px-2 py-1 rounded-pill">
+                                    <i class="fa-regular fa-clock me-1 text-rounder-orange"></i>
+                                    {{ $type->estimated_time_minutes ?? 30 }} {{ __('minutes') }}
+                                </span>
+                            </td>
+                            <td>
                                 @if($type->is_active)
                                     <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill">
                                         <i class="fa-solid fa-circle-check me-1"></i> {{ __('Active') }}
@@ -148,7 +155,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="text-center py-5 text-secondary">
+                            <td colspan="7" class="text-center py-5 text-secondary">
                                 <div class="mb-2"><i class="fa-solid fa-bolt fa-2x text-muted opacity-50"></i></div>
                                 <div class="fw-semibold">{{ __('No emergency types found') }}</div>
                             </td>

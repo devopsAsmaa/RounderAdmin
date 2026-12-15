@@ -18,6 +18,7 @@ class SubService extends Model
         'code',
         'image_path',
         'sort_order',
+        'estimated_time_minutes',
         'is_active',
         'price_eastern',
         'price_qassim_madinah_kharj'
@@ -32,6 +33,7 @@ class SubService extends Model
         return [
             'service_id' => 'integer',
             'sort_order' => 'integer',
+            'estimated_time_minutes' => 'integer',
             'is_active' => 'boolean',
         ];
     }

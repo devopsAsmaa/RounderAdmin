@@ -96,6 +96,7 @@
                         <th style="width: 60px;">#</th>
                         <th>{{ __('Sub service') }}</th>
                         <th style="width: 200px;">{{ __('Service') }}</th>
+                        <th style="width: 150px;">{{ __('Expected time') }}</th>
                         <th style="width: 140px;">{{ __('Sort order') }}</th>
                         <th style="width: 130px;">{{ __('Status') }}</th>
                         <th style="width: 160px;" class="text-end">{{ __('Actions') }}</th>
@@ -124,6 +125,12 @@
                                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 rounded-pill fw-semibold">
                                     <i class="fa-solid fa-screwdriver-wrench me-1"></i>
                                     {{ $sub->service?->translations->firstWhere('locale', $locale)?->name ?? $sub->service?->code }}
+                                </span>
+                            </td>
+                            <td>
+                                <span class="badge bg-warning-subtle text-dark border border-warning-subtle font-monospace px-2 py-1 rounded-pill">
+                                    <i class="fa-regular fa-clock me-1 text-rounder-orange"></i>
+                                    {{ $sub->estimated_time_minutes ?? 30 }} {{ __('minutes') }}
                                 </span>
                             </td>
                             <td>
@@ -159,7 +166,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="text-center py-5 text-secondary">
+                            <td colspan="7" class="text-center py-5 text-secondary">
                                 <div class="mb-2"><i class="fa-solid fa-list-check fa-2x text-muted opacity-50"></i></div>
                                 <div class="fw-semibold">{{ __('No sub services found') }}</div>
                             </td>

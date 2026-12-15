@@ -24,6 +24,7 @@ class AdminSubServiceStoreRequest extends FormRequest
             'description_en' => ['nullable', 'string', 'max:2000'],
             'image' => ['nullable', 'image', 'max:2048'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
+            'estimated_time_minutes' => ['nullable', 'integer', 'min:1', 'max:10080'],
             'is_active' => ['nullable', 'boolean'],
         ];
     }

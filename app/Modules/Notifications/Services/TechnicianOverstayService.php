@@ -2,6 +2,8 @@
 
 namespace App\Modules\Notifications\Services;
 
+use App\Modules\Bookings\Models\Booking;
+use App\Modules\Emergencies\Models\EmergencyRequest;
 use App\Modules\Identity\Events\TechnicianLocationUpdated;
 use App\Modules\Identity\Models\Admin;
 use App\Modules\Identity\Models\User;
@@ -44,6 +46,45 @@ class TechnicianOverstayService
         return max(1, (int) config('services.overstay.minutes', 30));
     }
 
+    /**
+     * تحديد مدة البقاء المتوقعة بالدقائق للطلب (من الخدمة الفرعية للحجوزات أو الافتراضي 30).
+     */
+    public function resolveThresholdMinutes(string $referenceType, int $referenceId, ?int $explicitMinutes = null): int
+    {
+        if ($explicitMinutes !== null && $explicitMinutes > 0) {
+            return $explicitMinutes;
+        }
+
+        if ($referenceType === 'booking') {
+            $booking = Booking::query()
+                ->with('subService:id,estimated_time_minutes')
+                ->find($referenceId);
+
+            $estimated = (int) ($booking?->subService?->estimated_time_minutes ?? 0);
+            if ($estimated > 0) {
+                return $estimated;
+            }
+        }
+
+        if ($referenceType === 'emergency') {
+            $emergency = EmergencyRequest::query()
+                ->with('emergencyType:id,estimated_time_minutes')
+                ->find($referenceId);
+
+            $estimated = (int) ($emergency?->emergencyType?->estimated_time_minutes ?? 0);
+            if ($estimated > 0) {
+                return $estimated;
+            }
+        }
+
+        return $this->thresholdMinutes();
+    }
+
+    private function stayThresholdMinutes(TechnicianLocationStay $stay): int
+    {
+        return max(1, (int) ($stay->threshold_minutes ?? $this->thresholdMinutes()));
+    }
+
     public function stayRadiusMeters(): int
     {
         return max(10, (int) config('services.overstay.radius_meters', 100));
@@ -57,7 +98,7 @@ class TechnicianOverstayService
     /**
      * بدء مراقبة بقاء المندوب عند بدء الطلب (من تغيّر الحالة فقط).
      */
-    public function startMonitoring(User $technician, ?Home $home, string $referenceType, int $referenceId): ?TechnicianLocationStay
+    public function startMonitoring(User $technician, ?Home $home, string $referenceType, int $referenceId, ?int $thresholdMinutes = null): ?TechnicianLocationStay
     {
         if (!$technician->is_technician || !$this->hasStaysTable()) {
             return null;
@@ -83,6 +124,7 @@ class TechnicianOverstayService
             'home_id' => $home?->id,
             'reference_type' => $referenceType,
             'reference_id' => $referenceId,
+            'threshold_minutes' => $this->resolveThresholdMinutes($referenceType, $referenceId, $thresholdMinutes),
             'home_latitude' => $homeLat,
             'home_longitude' => $homeLng,
             'entered_at' => now(),
@@ -155,7 +197,6 @@ class TechnicianOverstayService
 
         $stayRadius = $this->stayRadiusMeters();
         $exitRadius = $this->exitRadiusMeters();
-        $thresholdMinutes = $this->thresholdMinutes();
 
         foreach ($stays as $stay) {
             if ($stay->home_latitude === null || $stay->home_longitude === null) {
@@ -191,11 +232,13 @@ class TechnicianOverstayService
                 'last_seen_at' => now(),
             ])->save();
 
+            $stayThreshold = $this->stayThresholdMinutes($stay);
+
             if (
                 $stay->status === TechnicianLocationStay::STATUS_MONITORING
                 && $distance <= $stayRadius
                 && $stay->entered_at !== null
-                && $stay->entered_at->lte(now()->subMinutes($thresholdMinutes))
+                && $stay->entered_at->lte(now()->subMinutes($stayThreshold))
             ) {
                 $this->triggerOverstayAlert($stay);
             }
@@ -211,7 +254,7 @@ class TechnicianOverstayService
             return 0;
         }
 
-        $cutoff = now()->subMinutes($this->thresholdMinutes());
+        $now = now();
         $triggered = 0;
 
         TechnicianLocationStay::query()
@@ -219,9 +262,13 @@ class TechnicianOverstayService
             ->where('status', TechnicianLocationStay::STATUS_MONITORING)
             ->whereNull('left_at')
             ->whereNull('alerted_at')
-            ->where('entered_at', '<=', $cutoff)
-            ->chunkById(100, function ($stays) use (&$triggered): void {
+            ->chunkById(100, function ($stays) use (&$triggered, $now): void {
                 foreach ($stays as $stay) {
+                    $stayThreshold = $this->stayThresholdMinutes($stay);
+                    if ($stay->entered_at === null || $stay->entered_at->gt($now->copy()->subMinutes($stayThreshold))) {
+                        continue;
+                    }
+
                     $this->triggerOverstayAlert($stay);
                     $triggered++;
 
@@ -362,13 +409,15 @@ class TechnicianOverstayService
                 'left_at' => null,
                 'order_closed_at' => null,
                 'minutes' => 0,
+                'threshold_minutes' => null,
                 'reference_type' => null,
                 'reference_id' => null,
             ];
         }
 
+        $stayThreshold = $this->stayThresholdMinutes($stay);
         $end = $stay->left_at ?? now();
-        $minutes = $stay->entered_at ? max(1, (int) $stay->entered_at->diffInMinutes($end)) : $this->thresholdMinutes();
+        $minutes = $stay->entered_at ? max(1, (int) $stay->entered_at->diffInMinutes($end)) : $stayThreshold;
 
         return [
             'active' => true,
@@ -378,6 +427,7 @@ class TechnicianOverstayService
             'left_at' => $stay->left_at?->toIso8601String(),
             'order_closed_at' => $stay->order_closed_at?->toIso8601String(),
             'minutes' => $minutes,
+            'threshold_minutes' => $stayThreshold,
             'reference_type' => $stay->reference_type,
             'reference_id' => $stay->reference_id,
         ];
@@ -396,7 +446,8 @@ class TechnicianOverstayService
 
         $locale = in_array($provider->user?->locale, ['ar', 'en'], true) ? $provider->user->locale : 'ar';
         $techName = $stay->technician?->name ?? ('#' . $stay->technician_id);
-        $minutes = $stay->entered_at ? max($this->thresholdMinutes(), (int) $stay->entered_at->diffInMinutes(now())) : $this->thresholdMinutes();
+        $stayThreshold = $this->stayThresholdMinutes($stay);
+        $minutes = $stay->entered_at ? max($stayThreshold, (int) $stay->entered_at->diffInMinutes(now())) : $stayThreshold;
 
         if ($locale === 'en') {
             $refLabel = $stay->reference_type === 'emergency'

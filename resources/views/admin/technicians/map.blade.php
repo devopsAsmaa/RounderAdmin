@@ -125,7 +125,7 @@
                 <div id="tracking-map" class="tracking-map-shell"></div>
             </div>
             <div class="d-flex flex-wrap gap-3 mt-2 small text-secondary px-1">
-                <span class="d-inline-flex align-items-center gap-1 text-danger fw-semibold"><span class="status-dot dot-overstay"></span> {{ __('Overstay alert (> 30 minutes at customer location)') }}</span>
+                <span class="d-inline-flex align-items-center gap-1 text-danger fw-semibold"><span class="status-dot dot-overstay"></span> {{ __('Overstay alert (exceeded expected service time)') }}</span>
                 <span class="d-inline-flex align-items-center gap-1"><span class="status-dot dot-fresh"></span> {{ __('Fresh (within 30 minutes)') }}</span>
                 <span class="d-inline-flex align-items-center gap-1"><span class="status-dot dot-delayed"></span> {{ __('Delayed (30 - 60 minutes)') }}</span>
                 <span class="d-inline-flex align-items-center gap-1"><span class="status-dot dot-stale"></span> {{ __('Stale / Offline (over 60 minutes)') }}</span>
