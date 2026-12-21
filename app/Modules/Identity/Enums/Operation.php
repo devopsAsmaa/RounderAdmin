@@ -19,4 +19,8 @@ enum Operation: string
     case AdminUserResetPassword = 'AdminUserService.resetPassword';
     case CreateProviderAccount = 'provider-account.create';
     case ApiTechnicianLogin = 'ApiAuthService.technicianLogin';
+    case ApiAuthForgotPassword = 'ApiAuthService.forgotPassword';
+    case ApiAuthResetPassword = 'ApiAuthService.resetPassword';
+    case ApiTechnicianForgotPassword = 'ApiAuthService.technicianForgotPassword';
+    case ApiTechnicianResetPassword = 'ApiAuthService.technicianResetPassword';
 }

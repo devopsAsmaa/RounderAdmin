@@ -1224,5 +1224,16 @@
     "Expected technician repair time (minutes)": "Expected technician repair time (minutes)",
     "minutes": "minutes",
     "Expected time": "Expected time",
-    "Overstay alert (exceeded expected service time)": "Overstay alert (exceeded expected service time)"
+    "Overstay alert (exceeded expected service time)": "Overstay alert (exceeded expected service time)",
+    "Mobile number is required.": "Mobile number is required.",
+    "Mobile number must start with 05 and consist of 10 digits.": "Mobile number must start with 05 and consist of 10 digits.",
+    "Verification code is required.": "Verification code is required.",
+    "Verification code must be 6 digits.": "Verification code must be 6 digits.",
+    "Password is required.": "Password is required.",
+    "Password must be at least 8 characters.": "Password must be at least 8 characters.",
+    "Password confirmation does not match.": "Password confirmation does not match.",
+    "Password reset verification code sent successfully.": "Password reset verification code sent successfully.",
+    "Invalid or expired verification code.": "Invalid or expired verification code.",
+    "Password has been reset successfully.": "Password has been reset successfully.",
+    "No account found for this mobile number.": "No account found for this mobile number."
 }

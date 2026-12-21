@@ -557,6 +557,100 @@
                     "response": []
                 },
                 {
+                    "name": "POST /auth/forgot-password",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{base_url}}/api/v1/auth/forgot-password",
+                        "description": "إرسال رمز تحقق SMS OTP مكون من 6 أرقام لاستعادة كلمة مرور حساب العميل (المقيم).",
+                        "auth": {
+                            "type": "noauth"
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"mobile\": \"{{mobile}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Successful response\", () => pm.expect(pm.response.code).to.be.within(200, 299));",
+                                    "if (pm.response.code >= 200 && pm.response.code < 300) { const body = pm.response.json(); pm.test(\"Status true\", () => pm.expect(body.status).to.eql(true)); if (body.data && body.data.otp) { pm.environment.set(\"otp\", body.data.otp); } }"
+                                ]
+                            }
+                        }
+                    ],
+                    "response": []
+                },
+                {
+                    "name": "POST /auth/reset-password",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{base_url}}/api/v1/auth/reset-password",
+                        "description": "إعادة تعيين كلمة مرور العميل باستخدام رمز التحقق OTP وإلغاء الجلسات السابقة.",
+                        "auth": {
+                            "type": "noauth"
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"mobile\": \"{{mobile}}\",\n    \"otp\": \"{{otp}}\",\n    \"password\": \"{{password}}\",\n    \"password_confirmation\": \"{{password}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Successful response\", () => pm.expect(pm.response.code).to.be.within(200, 299));",
+                                    "if (pm.response.code >= 200 && pm.response.code < 300) { const body = pm.response.json(); pm.test(\"Password reset\", () => pm.expect(body.status).to.eql(true)); }"
+                                ]
+                            }
+                        }
+                    ],
+                    "response": []
+                },
+                {
                     "name": "GET /me",
                     "request": {
                         "method": "GET",

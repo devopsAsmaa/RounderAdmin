@@ -158,6 +158,99 @@
                     "response": []
                 },
                 {
+                    "name": "POST Technician Forgot Password",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Forgot password OTP sent\", function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "    var jsonData = pm.response.json();",
+                                    "    pm.expect(jsonData.status).to.eql(true);",
+                                    "    if (jsonData.data && jsonData.data.otp) {",
+                                    "        pm.collectionVariables.set(\"technician_otp\", jsonData.data.otp);",
+                                    "    }",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "noauth"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"mobile\": \"{{technician_mobile}}\"\n}"
+                        },
+                        "url": "{{base_url}}/api/v1/technician/auth/forgot-password",
+                        "description": "إرسال رمز تحقق SMS OTP مكون من 6 أرقام لاستعادة كلمة مرور حساب الفني."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "POST Technician Reset Password",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Password reset successful\", function () {",
+                                    "    pm.response.to.have.status(200);",
+                                    "    var jsonData = pm.response.json();",
+                                    "    pm.expect(jsonData.status).to.eql(true);",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "noauth"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept-Language",
+                                "value": "{{locale}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"mobile\": \"{{technician_mobile}}\",\n    \"otp\": \"{{technician_otp}}\",\n    \"password\": \"{{technician_password}}\",\n    \"password_confirmation\": \"{{technician_password}}\"\n}"
+                        },
+                        "url": "{{base_url}}/api/v1/technician/auth/reset-password",
+                        "description": "إعادة تعيين كلمة مرور الفني باستخدام رمز التحقق OTP وإلغاء الجلسات السابقة."
+                    },
+                    "response": []
+                },
+                {
                     "name": "POST Technician Logout",
                     "event": [
                         {

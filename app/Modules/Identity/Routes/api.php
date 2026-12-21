@@ -10,6 +10,8 @@ Route::prefix('v1')->group(function () {
     Route::post('/auth/register', [\App\Modules\Identity\Controllers\Api\AuthController::class, 'register'])->middleware('throttle:5,1');
     Route::post('/auth/login', [\App\Modules\Identity\Controllers\Api\AuthController::class, 'login'])->middleware('throttle:8,1');
     Route::post('/auth/social', [\App\Modules\Identity\Controllers\Api\AuthController::class, 'socialLogin'])->middleware('throttle:8,1');
+    Route::post('/auth/forgot-password', [\App\Modules\Identity\Controllers\Api\AuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
+    Route::post('/auth/reset-password', [\App\Modules\Identity\Controllers\Api\AuthController::class, 'resetPassword'])->middleware('throttle:10,1');
 });
 Route::prefix('v1')->middleware(['auth:sanctum'])->group(function () {
     Route::get('/me', [\App\Modules\Identity\Controllers\Api\AuthController::class, 'me']);
@@ -32,6 +34,8 @@ Route::prefix('v1/resident')->middleware(['auth:sanctum', 'resident'])->group(fu
 Route::prefix('v1/technician')->group(function () {
     Route::post('/auth/login', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'login'])->middleware('throttle:10,1');
     Route::post('/login', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('/auth/forgot-password', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
+    Route::post('/auth/reset-password', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'resetPassword'])->middleware('throttle:10,1');
 });
 Route::prefix('v1/technician')->middleware(['auth:sanctum', 'technician'])->group(function () {
     Route::get('/profile', [\App\Modules\Identity\Controllers\Api\TechnicianAuthController::class, 'profile']);

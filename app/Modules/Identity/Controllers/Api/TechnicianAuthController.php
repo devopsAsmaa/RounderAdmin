@@ -4,6 +4,8 @@ namespace App\Modules\Identity\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Identity\Requests\ApiAuthLogoutRequest;
+use App\Modules\Identity\Requests\ApiForgotPasswordRequest;
+use App\Modules\Identity\Requests\ApiResetPasswordRequest;
 use App\Modules\Identity\Requests\ApiTechnicianAvailabilityRequest;
 use App\Modules\Identity\Requests\ApiTechnicianDeviceTokenRequest;
 use App\Modules\Identity\Requests\ApiTechnicianLocationRequest;
@@ -88,5 +90,21 @@ class TechnicianAuthController extends Controller
     public function logout(ApiAuthLogoutRequest $request): JsonResponse
     {
         return response()->json($this->service->logout($request->validated(), $request->user()), 200);
+    }
+
+    /**
+     * طلب رمز استعادة كلمة المرور للفني.
+     */
+    public function forgotPassword(ApiForgotPasswordRequest $request): JsonResponse
+    {
+        return response()->json($this->service->technicianForgotPassword($request->validated(), null), 200);
+    }
+
+    /**
+     * إعادة تعيين كلمة المرور للفني.
+     */
+    public function resetPassword(ApiResetPasswordRequest $request): JsonResponse
+    {
+        return response()->json($this->service->technicianResetPassword($request->validated(), null), 200);
     }
 }

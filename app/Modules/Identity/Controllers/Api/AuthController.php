@@ -15,6 +15,8 @@ use App\Modules\Identity\Requests\ApiDeleteAccountRequest;
 use App\Modules\Identity\Requests\ApiValidateMobileRequest;
 use App\Modules\Identity\Requests\ApiSendOtpRequest;
 use App\Modules\Identity\Requests\ApiVerifyOtpRequest;
+use App\Modules\Identity\Requests\ApiForgotPasswordRequest;
+use App\Modules\Identity\Requests\ApiResetPasswordRequest;
 use App\Modules\Identity\Services\ResidentSocialLoginService;
 
 /** متحكم HTTP لمجال Identity؛ يفوض جميع العمليات إلى الخدمة. */
@@ -137,5 +139,21 @@ class AuthController extends Controller
     public function verifyOtp(ApiVerifyOtpRequest $request): \Illuminate\Http\JsonResponse
     {
         return response()->json($this->service->verifyOtp($request->validated(), null), 200);
+    }
+
+    /**
+     * طلب رمز استعادة كلمة المرور للعميل.
+     */
+    public function forgotPassword(ApiForgotPasswordRequest $request): \Illuminate\Http\JsonResponse
+    {
+        return response()->json($this->service->forgotPassword($request->validated(), null), 200);
+    }
+
+    /**
+     * إعادة تعيين كلمة المرور للعميل.
+     */
+    public function resetPassword(ApiResetPasswordRequest $request): \Illuminate\Http\JsonResponse
+    {
+        return response()->json($this->service->resetPassword($request->validated(), null), 200);
     }
 }

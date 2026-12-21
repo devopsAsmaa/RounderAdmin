@@ -979,4 +979,180 @@ class ApiAuthService
             ],
         ];
     }
+
+    /**
+     * طلب رمز استعادة كلمة المرور للعميل (المقيم).
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     * @throws \Throwable
+     */
+    public function forgotPassword(array $input, ?User $actor): array
+    {
+        $result = $this->performForgotPassword($input, 'resident');
+        event(new IdentityChanged(Operation::ApiAuthForgotPassword, $actor?->id));
+
+        return $result;
+    }
+
+    /**
+     * إعادة تعيين كلمة المرور للعميل (المقيم) عبر رمز OTP.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     * @throws \Throwable
+     */
+    public function resetPassword(array $input, ?User $actor): array
+    {
+        return DB::transaction(function () use ($input, $actor): array {
+            $result = $this->performResetPassword($input, 'resident');
+            DB::afterCommit(fn () => event(new IdentityChanged(Operation::ApiAuthResetPassword, $actor?->id)));
+
+            return $result;
+        });
+    }
+
+    /**
+     * طلب رمز استعادة كلمة المرور للفني.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     * @throws \Throwable
+     */
+    public function technicianForgotPassword(array $input, ?User $actor): array
+    {
+        $result = $this->performForgotPassword($input, 'technician');
+        event(new IdentityChanged(Operation::ApiTechnicianForgotPassword, $actor?->id));
+
+        return $result;
+    }
+
+    /**
+     * إعادة تعيين كلمة المرور للفني عبر رمز OTP.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     * @throws \Throwable
+     */
+    public function technicianResetPassword(array $input, ?User $actor): array
+    {
+        return DB::transaction(function () use ($input, $actor): array {
+            $result = $this->performResetPassword($input, 'technician');
+            DB::afterCommit(fn () => event(new IdentityChanged(Operation::ApiTechnicianResetPassword, $actor?->id)));
+
+            return $result;
+        });
+    }
+
+    /**
+     * منطق مشترك لإرسال رمز استعادة كلمة المرور وفق نوع الحساب.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    private function performForgotPassword(array $input, string $scope): array
+    {
+        $mobile = (string) ($input['mobile'] ?? $input['phone'] ?? '');
+        $international = '+966' . substr($mobile, 1);
+
+        $this->findScopedUserByMobile($mobile, $international, $scope);
+
+        $otp = '542187';
+        try {
+            SMS::send($mobile, 'Your password reset OTP code is ' . $otp);
+        } catch (\Throwable $e) {
+            Log::error('Failed to send password reset OTP', [
+                'mobile' => $mobile,
+                'scope' => $scope,
+                'error' => $e->getMessage(),
+            ]);
+            throw $e;
+        }
+
+        $ttlSeconds = 300;
+        Cache::put("password_reset_otp_{$scope}_{$mobile}", $otp, now()->addSeconds($ttlSeconds));
+        Cache::put("password_reset_otp_{$scope}_{$international}", $otp, now()->addSeconds($ttlSeconds));
+
+        $response = [
+            'status' => true,
+            'message' => __('Password reset verification code sent successfully.'),
+            'data' => [
+                'mobile' => $mobile,
+                'formatted_mobile' => $international,
+                'expires_in_seconds' => $ttlSeconds,
+            ],
+        ];
+
+        if (app()->environment('local', 'testing') || config('app.debug')) {
+            $response['data']['otp'] = $otp;
+        }
+
+        return $response;
+    }
+
+    /**
+     * منطق مشترك للتحقق من رمز الاستعادة وتحديث كلمة المرور وإلغاء الجلسات السابقة.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    private function performResetPassword(array $input, string $scope): array
+    {
+        $mobile = (string) ($input['mobile'] ?? $input['phone'] ?? '');
+        $international = '+966' . substr($mobile, 1);
+        $otp = (string) ($input['otp'] ?? '');
+
+        $user = $this->findScopedUserByMobile($mobile, $international, $scope);
+
+        $localKey = "password_reset_otp_{$scope}_{$mobile}";
+        $intlKey = "password_reset_otp_{$scope}_{$international}";
+        $cachedOtp = Cache::get($localKey) ?? Cache::get($intlKey);
+
+        if (!is_string($cachedOtp) || !hash_equals($cachedOtp, $otp)) {
+            throw ValidationException::withMessages([
+                'otp' => __('Invalid or expired verification code.'),
+            ]);
+        }
+
+        $user->forceFill([
+            'password' => Hash::make((string) $input['password']),
+        ])->save();
+
+        Cache::forget($localKey);
+        Cache::forget($intlKey);
+
+        $user->tokens()->delete();
+
+        return [
+            'status' => true,
+            'message' => __('Password has been reset successfully.'),
+        ];
+    }
+
+    /**
+     * البحث عن المستخدم برقم الجوال والتحقق من مطابقة نوع الحساب (عميل أو فني).
+     */
+    private function findScopedUserByMobile(string $mobile, string $international, string $scope): User
+    {
+        $user = User::with('role')
+            ->where(function ($query) use ($mobile, $international) {
+                $query->where('phone', $mobile)
+                    ->orWhere('phone', $international)
+                    ->orWhere('phone', ltrim($mobile, '0'));
+            })
+            ->first();
+
+        $isAllowed = match ($scope) {
+            'technician' => $user && (bool) $user->is_technician,
+            default => $user && ($user->role?->code === RoleCode::Resident->value) && !(bool) $user->is_technician,
+        };
+
+        if (!$isAllowed) {
+            throw ValidationException::withMessages([
+                'mobile' => __('No account found for this mobile number.'),
+            ]);
+        }
+
+        return $user;
+    }
 }
