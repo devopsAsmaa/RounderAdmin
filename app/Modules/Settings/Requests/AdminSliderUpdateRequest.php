@@ -23,11 +23,11 @@ class AdminSliderUpdateRequest extends AdminRequest
     public function messages(): array
     {
         return [
-            'image.image' => 'يجب أن يكون الملف المرفوع صورة صالحة.',
-            'image.mimes' => 'الصيغ المسموحة للصورة: jpeg, jpg, png, webp.',
-            'image.max' => 'حجم الصورة يجب ألا يتجاوز 5 ميجابايت.',
-            'title_ar.required' => 'العنوان باللغة العربية مطلوب.',
-            'title_ar.max' => 'العنوان يجب ألا يتجاوز 180 حرفاً.',
+            'image.image' => __('The uploaded file must be a valid image.'),
+            'image.mimes' => __('Allowed image formats: jpeg, jpg, png, webp.'),
+            'image.max' => __('Image size must not exceed 5 MB.'),
+            'title_ar.required' => __('Arabic title is required.'),
+            'title_ar.max' => __('Title must not exceed 180 characters.'),
         ];
     }
 }

@@ -765,7 +765,7 @@ a.kpi-card:hover .kpi-icon{background:var(--orange);color:#fff;transform:scale(1
             @endif
 
             @if($permService->allowsRoute($currentUser, 'admin.sliders.index', 'GET'))
-                <a class="{{ request()->routeIs('admin.sliders.*') ? 'active' : '' }}" href="{{ route('admin.sliders.index') }}"><i class="fa-solid fa-images me-2" aria-hidden="true"></i>السلايدر والإعلانات</a>
+                <a class="{{ request()->routeIs('admin.sliders.*') ? 'active' : '' }}" href="{{ route('admin.sliders.index') }}"><i class="fa-solid fa-images me-2" aria-hidden="true"></i>{{ __('Sliders and ads') }}</a>
             @endif
 
             @if($permService->allowsRoute($currentUser, 'admin.emergency-settings.index', 'GET'))

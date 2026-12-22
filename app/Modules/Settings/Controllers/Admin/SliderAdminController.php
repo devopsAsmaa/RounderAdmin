@@ -34,7 +34,7 @@ class SliderAdminController extends Controller
     {
         $this->service->create($request->validated());
 
-        return redirect()->route('admin.sliders.index')->with('status', 'تمت إضافة السلايدر الإعلاني بنجاح.');
+        return redirect()->route('admin.sliders.index')->with('status', __('Slider added successfully.'));
     }
 
     public function edit(int $id): View
@@ -50,20 +50,20 @@ class SliderAdminController extends Controller
     {
         $this->service->update($id, $request->validated());
 
-        return redirect()->route('admin.sliders.index')->with('status', 'تم تحديث السلايدر الإعلاني بنجاح.');
+        return redirect()->route('admin.sliders.index')->with('status', __('Slider updated successfully.'));
     }
 
     public function destroy(int $id): RedirectResponse
     {
         $this->service->delete($id);
 
-        return redirect()->route('admin.sliders.index')->with('status', 'تم حذف السلايدر الإعلاني بنجاح.');
+        return redirect()->route('admin.sliders.index')->with('status', __('Slider deleted successfully.'));
     }
 
     public function toggle(int $id): RedirectResponse
     {
         $state = $this->service->toggle($id);
-        $msg = $state ? 'تم تفعيل السلايدر بنجاح.' : 'تم تعطيل السلايدر بنجاح.';
+        $msg = $state ? __('Slider enabled successfully.') : __('Slider disabled successfully.');
 
         return redirect()->route('admin.sliders.index')->with('status', $msg);
     }
