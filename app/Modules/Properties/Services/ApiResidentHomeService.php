@@ -59,6 +59,8 @@ class ApiResidentHomeService
                 'district' => $h->district,
                 'city' => $cityName,
                 'property_code' => $h->property_code,
+                'latitude' => $h->latitude,
+                'longitude' => $h->longitude,
             ];
         });
 

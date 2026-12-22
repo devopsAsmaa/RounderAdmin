@@ -34,6 +34,23 @@ class AdminPackageAdminService
     ) {}
 
     /**
+     * استخراج مسار الصورة المرفوعة أو إزالتها عند الطلب.
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     * @throws \Throwable
+     */
+    private function imageAttributes(array $input): array
+    {
+        if (!empty($input['image'])) {
+            return ['image_path' => $this->images->store($input['image'])];
+        }
+        if (!empty($input['remove_image'])) {
+            return ['image_path' => null];
+        }
+        return [];
+    }
+
+    /**
      * الاحتفاظ بالصور السابقة يمنع كسرها إذا تراجعت المعاملة أو كان لها قارئ متزامن.
      * تنظيف الملفات غير المشار إليها عملية صيانة مستقلة عن المعاملة المالية.
      * @param array<string, mixed> $input
@@ -43,13 +60,10 @@ class AdminPackageAdminService
      */
     private function catalogAttributes(array $input, string $priceField): array
     {
-        $attributes = $this->pricing->attributes($input, $priceField);
-        if (!empty($input['image'])) {
-            $attributes['image_path'] = $this->images->store($input['image']);
-        } elseif (!empty($input['remove_image'])) {
-            $attributes['image_path'] = null;
-        }
-        return $attributes;
+        return array_merge(
+            $this->pricing->attributes($input, $priceField),
+            $this->imageAttributes($input),
+        );
     }
 
 
@@ -311,7 +325,7 @@ class AdminPackageAdminService
         
         $attributes = (array_key_exists('base_price', $data) && $data['base_price'] !== null)
             ? $this->catalogAttributes($data, 'base_price')
-            : [];
+            : $this->imageAttributes($data);
         DB::transaction(function () use ($serviceId, $data, $attributes) {
             DomainViolation::unless(Service::query()->where('id', $serviceId)->lockForUpdate()->first(), FailureReason::NotFound);
             // Catalogue edits never rewrite prices already recorded on orders.

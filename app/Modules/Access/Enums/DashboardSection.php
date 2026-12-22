@@ -29,6 +29,7 @@ enum DashboardSection: string
     case Pages = 'pages';
     case CompanySettings = 'company_settings';
     case Faqs = 'faqs';
+    case Sliders = 'sliders';
     case ProviderWallets = 'provider_wallets';
     case ProviderTransfers = 'provider_transfers';
     case PlatformCommissions = 'platform_commissions';
@@ -60,6 +61,7 @@ enum DashboardSection: string
             self::Pages => __('Pages and policies'),
             self::CompanySettings => __('Company settings'),
             self::Faqs => __('FAQs'),
+            self::Sliders => __('Sliders'),
             self::ProviderWallets => __('Provider wallets'),
             self::ProviderTransfers => __('Provider transfers'),
             self::PlatformCommissions => __('Platform commissions'),
@@ -85,6 +87,7 @@ enum DashboardSection: string
                     self::CompanySettings,
                     self::Pages,
                     self::Faqs,
+                    self::Sliders,
                     self::About,
                 ],
             ],

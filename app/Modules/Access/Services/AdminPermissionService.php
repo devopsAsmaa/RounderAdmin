@@ -70,6 +70,7 @@ final class AdminPermissionService
             str_starts_with($route, 'admin.permissions.') => DashboardSection::Permissions,
             str_starts_with($route, 'admin.company-settings.') => DashboardSection::CompanySettings,
             str_starts_with($route, 'admin.faqs.') => DashboardSection::Faqs,
+            str_starts_with($route, 'admin.sliders.') => DashboardSection::Sliders,
             str_starts_with($route, 'admin.pages.'), str_starts_with($route, 'admin.emergency-settings.') => DashboardSection::Pages,
             default => null,
         };

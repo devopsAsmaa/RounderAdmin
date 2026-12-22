@@ -26,7 +26,7 @@
     {{-- Main Panel Form --}}
     <div class="panel p-3 p-lg-4 shadow-sm" style="border-top: 3px solid var(--orange, #fb822f); border-radius: 14px;">
         @adminCan('admin.packages.services.update', 'PUT')
-        <form method="post" action="{{ route('admin.packages.services.update', $service->id) }}">
+        <form method="post" enctype="multipart/form-data" action="{{ route('admin.packages.services.update', $service->id) }}">
             @csrf
             @method('PUT')
 
@@ -99,6 +99,27 @@
                         @error('is_active')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
+                    </div>
+
+                    {{-- Service Image --}}
+                    <div class="col-12 col-md-6">
+                        <label for="image" class="form-label small fw-semibold text-secondary">
+                            <i class="fa-solid fa-image text-rounder-orange me-1"></i> {{ __('Product image') }}
+                        </label>
+                        <input id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="form-control @error('image') is-invalid @enderror" style="border-radius: 10px;">
+                        <div class="form-text small text-muted">{{ __('JPG, PNG or WebP, up to 4 MB.') }}</div>
+                        @error('image')
+                            <div class="invalid-feedback d-block">{{ $message }}</div>
+                        @enderror
+                        @if($service->image_path)
+                            <div class="d-flex align-items-center gap-3 mt-2 p-2 border rounded-3 bg-white">
+                                <img class="rounded-3 border" width="60" height="60" style="object-fit: cover;" src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($service->image_path) }}" alt="{{ __('Product image') }}">
+                                <label class="form-check-label small text-danger fw-semibold cursor-pointer">
+                                    <input type="checkbox" name="remove_image" value="1" class="form-check-input me-1" @checked(old('remove_image'))>
+                                    <i class="fa-solid fa-trash-can me-1"></i> {{ __('Remove image') }}
+                                </label>
+                            </div>
+                        @endif
                     </div>
                 </div>
             </div>

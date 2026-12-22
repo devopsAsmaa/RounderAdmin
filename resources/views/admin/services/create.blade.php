@@ -25,7 +25,7 @@
     {{-- Main Panel Form --}}
     <div class="panel p-3 p-lg-4 shadow-sm" style="border-top: 3px solid var(--orange, #fb822f); border-radius: 14px;">
         @adminCan('admin.packages.services.store', 'POST')
-        <form method="post" action="{{ route('admin.packages.services.store') }}">
+        <form method="post" enctype="multipart/form-data" action="{{ route('admin.packages.services.store') }}">
             @csrf
 
             {{-- 1. Basic Settings --}}
@@ -97,6 +97,18 @@
                         </select>
                         @error('is_active')
                             <div class="invalid-feedback">{{ $message }}</div>
+                        @enderror
+                    </div>
+
+                    {{-- Service Image --}}
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small fw-semibold text-secondary">
+                            <i class="fa-solid fa-image text-rounder-orange me-1"></i> {{ __('Product image') }}
+                        </label>
+                        <input name="image" type="file" accept="image/jpeg,image/png,image/webp" class="form-control @error('image') is-invalid @enderror" style="border-radius: 10px;">
+                        <div class="form-text small text-muted">{{ __('JPG, PNG or WebP, up to 4 MB.') }}</div>
+                        @error('image')
+                            <div class="invalid-feedback d-block">{{ $message }}</div>
                         @enderror
                     </div>
                 </div>

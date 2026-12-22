@@ -63,6 +63,7 @@ class AdminAuthService
             'admin.company-settings.edit',
             'admin.pages.index',
             'admin.faqs.index',
+            'admin.sliders.index',
             'admin.about',
         ] as $route) {
             if ($access->allowsRoute(Auth::user(),$route,'GET')) return $route;

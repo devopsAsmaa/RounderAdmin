@@ -20,6 +20,9 @@ Route::prefix('admin')->middleware(['auth', 'admin'])->group(function () {
     Route::resource('faqs', \App\Modules\Settings\Controllers\Admin\FaqAdminController::class, ['as' => 'admin'])->except(['show']);
     Route::post('/faqs/{id}/toggle', [\App\Modules\Settings\Controllers\Admin\FaqAdminController::class, 'toggle'])->whereNumber('id')->name('admin.faqs.toggle');
 
+    Route::resource('sliders', \App\Modules\Settings\Controllers\Admin\SliderAdminController::class, ['as' => 'admin'])->except(['show']);
+    Route::post('/sliders/{id}/toggle', [\App\Modules\Settings\Controllers\Admin\SliderAdminController::class, 'toggle'])->whereNumber('id')->name('admin.sliders.toggle');
+
     Route::get('/settings/company', [\App\Modules\Settings\Controllers\Admin\CompanySettingsController::class, 'edit'])->name('admin.company-settings.edit');
     Route::put('/settings/company', [\App\Modules\Settings\Controllers\Admin\CompanySettingsController::class, 'update'])->name('admin.company-settings.update');
 });
