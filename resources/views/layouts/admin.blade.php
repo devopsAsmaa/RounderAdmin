@@ -435,7 +435,7 @@ a.kpi-card:hover .kpi-icon{background:var(--orange);color:#fff;transform:scale(1
     $isPropertiesActive = request()->routeIs('admin.realestate.*') || request()->routeIs('admin.regions.*') || request()->routeIs('admin.cities.*');
     $isFinanceActive = request()->routeIs('admin.providers.finance.*') || request()->routeIs('admin.providers.transfers.*') || request()->routeIs('admin.finance.*') || request()->routeIs('admin.providers.commissions.*');
     $isUsersActive = (request()->routeIs('admin.providers.*') && !$isFinanceActive) || request()->routeIs('admin.technicians.*') || request()->routeIs('admin.residents.*') || request()->routeIs('admin.support-tickets.*');
-    $isSettingsActive = request()->routeIs('admin.permissions.*') || request()->routeIs('admin.users.*') || request()->routeIs('admin.pages.*') || request()->routeIs('admin.faqs.*') || request()->routeIs('admin.content.*') || request()->routeIs('admin.company-settings.*') || request()->routeIs('admin.emergency-settings.*');
+    $isSettingsActive = request()->routeIs('admin.permissions.*') || request()->routeIs('admin.users.*') || request()->routeIs('admin.pages.*') || request()->routeIs('admin.faqs.*') || request()->routeIs('admin.sliders.*') || request()->routeIs('admin.content.*') || request()->routeIs('admin.company-settings.*') || request()->routeIs('admin.emergency-settings.*');
 @endphp
 <aside class="offcanvas-lg offcanvas-start admin-sidebar d-print-none" tabindex="-1" id="admin-menu" aria-labelledby="admin-menu-title">
 <div class="sidebar-brand-header d-flex align-items-center justify-content-between px-3 px-lg-4">
@@ -726,6 +726,7 @@ a.kpi-card:hover .kpi-icon{background:var(--orange);color:#fff;transform:scale(1
     $permService->allowsRoute($currentUser, 'admin.company-settings.edit', 'GET') ||
     $permService->allowsRoute($currentUser, 'admin.pages.index', 'GET') ||
     $permService->allowsRoute($currentUser, 'admin.faqs.index', 'GET') ||
+    $permService->allowsRoute($currentUser, 'admin.sliders.index', 'GET') ||
     $permService->allowsRoute($currentUser, 'admin.content.index', 'GET') ||
     $permService->allowsRoute($currentUser, 'admin.emergency-settings.index', 'GET')
 )
@@ -761,6 +762,10 @@ a.kpi-card:hover .kpi-icon{background:var(--orange);color:#fff;transform:scale(1
 
             @if($permService->allowsRoute($currentUser, 'admin.faqs.index', 'GET'))
                 <a class="{{ request()->routeIs('admin.faqs.*') ? 'active' : '' }}" href="{{ route('admin.faqs.index') }}"><i class="fa-solid fa-circle-question me-2" aria-hidden="true"></i>الأسئلة الشائعة</a>
+            @endif
+
+            @if($permService->allowsRoute($currentUser, 'admin.sliders.index', 'GET'))
+                <a class="{{ request()->routeIs('admin.sliders.*') ? 'active' : '' }}" href="{{ route('admin.sliders.index') }}"><i class="fa-solid fa-images me-2" aria-hidden="true"></i>السلايدر والإعلانات</a>
             @endif
 
             @if($permService->allowsRoute($currentUser, 'admin.emergency-settings.index', 'GET'))
