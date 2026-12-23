@@ -729,10 +729,11 @@ class ApiTechnicianBookingService
                 'created_at' => now(),
             ]);
 
-            if ($booking->resident_id) {
+            if ($booking->resident_id && $statusModel->code !== BookingStatusCode::DelegateRejected->value) {
                 $residentNotifSvc = app(\App\Modules\Notifications\Services\ResidentNotificationService::class);
                 $residentLocale = $residentNotifSvc->resolveResidentLocale($booking->resident);
-                $stageName = $this->formatStageName($statusModel->code, $residentLocale);
+                $stageName = app(\App\Modules\Bookings\Services\ApiBookingService::class)
+                    ->formatStageName($statusModel->code, $residentLocale);
                 $residentNotifSvc->notifyBookingStatusChanged(
                     $booking,
                     __('Booking status updated', [], $residentLocale),
@@ -814,10 +815,15 @@ class ApiTechnicianBookingService
             if ($booking->resident_id) {
                 $residentNotifSvc = app(\App\Modules\Notifications\Services\ResidentNotificationService::class);
                 $residentLocale = $residentNotifSvc->resolveResidentLocale($booking->resident);
+                $stageName = app(\App\Modules\Bookings\Services\ApiBookingService::class)
+                    ->formatStageName(BookingStatusCode::DelegateAccepted->value, $residentLocale);
                 $residentNotifSvc->notifyBookingStatusChanged(
                     $booking,
-                    __('Order accepted', [], $residentLocale),
-                    __('Your order #:id has been accepted by technician/delegate.', ['id' => $bookingId], $residentLocale)
+                    __('Booking status updated', [], $residentLocale),
+                    __('Your booking #:id is now: :status', [
+                        'id' => $bookingId,
+                        'status' => $stageName,
+                    ], $residentLocale)
                 );
             }
 

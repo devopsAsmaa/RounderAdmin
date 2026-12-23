@@ -548,12 +548,15 @@ class AdminServiceOrderAdminService
                 'note' => $data['note'] ?? null,
                 'created_at' => now(),
             ]);
-            if ($previousStatusId !== (int) $targetStatus->id && $booking->resident_id) {
+            if (
+                $previousStatusId !== (int) $targetStatus->id
+                && $booking->resident_id
+                && $targetStatus->code !== BookingStatusCode::DelegateRejected->value
+            ) {
                 $residentNotifSvc = app(\App\Modules\Notifications\Services\ResidentNotificationService::class);
                 $residentLocale = $residentNotifSvc->resolveResidentLocale($booking->resident);
-                $statusName = $targetStatus->translations()
-                    ->where('locale', $residentLocale)
-                    ->value('name') ?? $targetStatus->code;
+                $statusName = app(\App\Modules\Bookings\Services\ApiBookingService::class)
+                    ->formatStageName($targetStatus->code, $residentLocale);
 
                 $residentNotifSvc->notifyBookingStatusChanged(
                     $booking,

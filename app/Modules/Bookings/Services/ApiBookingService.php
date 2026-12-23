@@ -58,8 +58,11 @@ class ApiBookingService
 
         $page = $query->latest()->paginate(max(1, min((int) ($input['per_page'] ?? 15), 50)));
         $locale = app()->getLocale();
-        $items = $page->getCollection()->map(function (Booking $booking) use ($locale) {
-            $code = $booking->status?->code ?? 'pending';
+        $stageStatusIds = BookingStatus::query()->pluck('id', 'code');
+        $items = $page->getCollection()->map(function (Booking $booking) use ($locale, $stageStatusIds) {
+            $rawCode = $booking->status?->code ?? BookingStatusCode::Pending->value;
+            $code = $this->resolveCustomerStage($rawCode);
+            $stageId = (int) ($stageStatusIds[$code] ?? $booking->booking_status_id);
             $stageName = $this->formatStageName($code, $locale);
             $provider = $booking->serviceProvider;
 
@@ -82,7 +85,7 @@ class ApiBookingService
                 'service_name' => $booking->service?->translations->firstWhere('locale', $locale)?->name ?? $booking->service?->code,
                 'sub_service_id' => $booking->sub_service_id,
                 'sub_service_name' => $booking->subService?->translations->firstWhere('locale', $locale)?->name ?? $booking->subService?->code,
-                'status_id' => $booking->booking_status_id,
+                'status_id' => $stageId,
                 'status_code' => $code,
                 'status_name' => $stageName,
                 'scheduled_at' => $booking->scheduled_at,
@@ -105,7 +108,7 @@ class ApiBookingService
                     'created_at' => $existingRating->created_at?->toIso8601String(),
                 ] : null,
                 'current_stage' => [
-                    'id' => $booking->booking_status_id,
+                    'id' => $stageId,
                     'code' => $code,
                     'name' => $stageName,
                 ],
@@ -149,7 +152,9 @@ class ApiBookingService
         ->findOrFail($bookingId);
 
         $locale = app()->getLocale();
-        $code = $booking->status?->code ?? 'pending';
+        $rawCode = $booking->status?->code ?? BookingStatusCode::Pending->value;
+        $code = $this->resolveCustomerStage($rawCode);
+        $stageId = (int) (BookingStatus::query()->where('code', $code)->value('id') ?? $booking->booking_status_id);
         $stageName = $this->formatStageName($code, $locale);
         $provider = $booking->serviceProvider;
 
@@ -174,11 +179,11 @@ class ApiBookingService
                 'service_name' => $booking->service?->translations->firstWhere('locale', $locale)?->name ?? $booking->service?->code,
                 'sub_service_id' => $booking->sub_service_id,
                 'sub_service_name' => $booking->subService?->translations->firstWhere('locale', $locale)?->name ?? $booking->subService?->code,
-                'status_id' => $booking->booking_status_id,
+                'status_id' => $stageId,
                 'status_code' => $code,
                 'status_name' => $stageName,
                 'current_stage' => [
-                    'id' => $booking->booking_status_id,
+                    'id' => $stageId,
                     'code' => $code,
                     'name' => $stageName,
                 ],
@@ -242,6 +247,23 @@ class ApiBookingService
     }
 
     /**
+     * تحويل الحالة الداخلية للطلب إلى المرحلة الظاهرة للعميل في تطبيق الموبايل.
+     */
+    private function resolveCustomerStage(string $code): string
+    {
+        return match ($code) {
+            BookingStatusCode::Pending->value,
+            BookingStatusCode::DelegateRejected->value => BookingStatusCode::Pending->value,
+            BookingStatusCode::Confirmed->value => BookingStatusCode::Confirmed->value,
+            BookingStatusCode::DelegateAccepted->value,
+            BookingStatusCode::InProgress->value => BookingStatusCode::InProgress->value,
+            BookingStatusCode::Completed->value => BookingStatusCode::Completed->value,
+            BookingStatusCode::Cancelled->value => BookingStatusCode::Cancelled->value,
+            default => BookingStatusCode::Pending->value,
+        };
+    }
+
+    /**
      * ترجمة اسم المرحلة/الحالة بحسب تصميم الفيجما المعتمد لتطبيق الموبايل.
      * @param ?string $code
      * @param string $locale
@@ -249,7 +271,7 @@ class ApiBookingService
      */
     public function formatStageName(?string $code, string $locale = 'ar'): string
     {
-        $code = $code ?? BookingStatusCode::Pending->value;
+        $code = $this->resolveCustomerStage($code ?? BookingStatusCode::Pending->value);
         $names = [
             BookingStatusCode::Pending->value => [
                 'ar' => 'تم إرسال طلبك',
@@ -260,16 +282,6 @@ class ApiBookingService
                 'ar' => 'تم قبول الطلب',
                 'en' => 'Order Accepted',
                 'ur' => 'آرڈر قبول کر لیا گیا ہے',
-            ],
-            BookingStatusCode::DelegateAccepted->value => [
-                'ar' => 'تم القبول من قبل المندوب',
-                'en' => 'Accepted by Delegate',
-                'ur' => 'نمائندے کی طرف سے قبول کر لیا گیا',
-            ],
-            BookingStatusCode::DelegateRejected->value => [
-                'ar' => 'تم الرفض من قبل المندوب',
-                'en' => 'Rejected by Delegate',
-                'ur' => 'نمائندے کی طرف سے مسترد کر دیا گیا',
             ],
             BookingStatusCode::InProgress->value => [
                 'ar' => 'الفني في الطريق',
@@ -300,6 +312,10 @@ class ApiBookingService
         $locale = app()->getLocale();
 
         $statuses = BookingStatus::with('translations')
+            ->whereNotIn('code', [
+                BookingStatusCode::DelegateAccepted->value,
+                BookingStatusCode::DelegateRejected->value,
+            ])
             ->orderBy('id')
             ->get()
             ->map(fn (BookingStatus $status) => [
