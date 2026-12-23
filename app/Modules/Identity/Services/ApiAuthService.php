@@ -59,7 +59,7 @@ class ApiAuthService
             unset($data['mobile']);
         }
 
-        unset($data['fcm_token'], $data['device_token'], $data['platform'], $data['device_id'], $data['fcm_enabled']);
+        unset($data['fcm_token'], $data['platform'], $data['device_id'], $data['fcm_enabled']);
 
         $role = Role::where('code', RoleCode::Resident->value)->firstOrFail();
         $user = User::create($data + ['role_id' => $role->id, 'locale' => $data['locale'] ?? SupportedLocale::Arabic->value]);
@@ -953,6 +953,7 @@ class ApiAuthService
         })->first();
 
         if ($user) {
+            $fcmFlags = $this->syncLoginFcmState($user, $input);
             $token = $user->createToken('rounder-mobile')->plainTextToken;
             return [
                 'status' => true,
@@ -963,6 +964,9 @@ class ApiAuthService
                         'mobile' => $user->phone,
                         'is_technician' => (bool) $user->is_technician,
                         'provider_profile_id' => $user->provider_profile_id,
+                        'fcm_enabled' => $fcmFlags['fcm_enabled'],
+                        'has_fcm_token' => $fcmFlags['has_fcm_token'],
+                        'fcm_token_registered' => $fcmFlags['fcm_token_registered'],
                     ],
                     'token' => $token,
                 ],

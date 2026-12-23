@@ -35,6 +35,10 @@ class ApiVerifyOtpRequest extends PublicRequest
         return [
             'mobile' => ['required', 'string', 'regex:/^05[0-9]{8}$/'],
             'otp' => ['required', 'string', 'digits:6'],
+            'fcm_token' => ['nullable', 'string', 'min:10', 'max:4096'],
+            'platform' => ['nullable', 'string', 'in:android,ios,web'],
+            'device_id' => ['nullable', 'string', 'max:120'],
+            'fcm_enabled' => ['nullable', 'boolean'],
         ];
     }
 

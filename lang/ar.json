@@ -976,6 +976,7 @@
     "Choose only active services offered by your company.": "اختر الخدمات النشطة التي تقدمها منشأتك فقط.",
     "Choose active sub-services that belong to the selected services.": "اختر الخدمات الفرعية النشطة التابعة للخدمات المحددة.",
     "Choose a technician assigned to this service and sub-service.": "اختر فنيًا معينًا لهذه الخدمة والخدمة الفرعية.",
+    "Choose a provider assigned to this service.": "اختر مزود خدمة معيناً لهذه الخدمة.",
     "Keep services required by the technician’s active orders selected.": "أبقِ الخدمات المطلوبة للطلبات النشطة للفني محددة.",
     "Keep sub-services required by the technician’s active orders selected.": "أبقِ الخدمات الفرعية المطلوبة للطلبات النشطة للفني محددة.",
     "Technicians can only be assigned to active service orders.": "يمكن تعيين الفنيين على طلبات الخدمة النشطة فقط.",

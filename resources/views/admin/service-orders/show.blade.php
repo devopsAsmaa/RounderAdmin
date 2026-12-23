@@ -817,7 +817,7 @@
                                     <select class="form-select form-select-sm technician-select" name="technician_id">
                                         <option value="">{{ __('No technician / Not assigned') }}</option>
                                         @foreach($technicians as $tech)
-                                            <option value="{{ $tech->id }}" @selected((int)$booking->technician_id === (int)$tech->id)>
+                                            <option value="{{ $tech->id }}" data-provider-id="{{ $tech->provider_profile_id }}" @selected((int)$booking->technician_id === (int)$tech->id)>
                                                 {{ $tech->name }} @if($tech->provider_name) ({{ $tech->provider_name }}) @endif
                                             </option>
                                         @endforeach
@@ -997,6 +997,39 @@ document.querySelectorAll('.order-status').forEach((select) => {
     };
     select.addEventListener('change', sync);
     sync();
+});
+
+// Filter technicians by selected provider
+document.querySelectorAll('.provider-select').forEach((providerSelect) => {
+    const form = providerSelect.closest('form');
+    const technicianSelect = form?.querySelector('.technician-select');
+    if (!technicianSelect) return;
+
+    const filterTechnicians = () => {
+        const selectedProviderId = providerSelect.value;
+        let selectedOptionInvalid = false;
+
+        Array.from(technicianSelect.options).forEach(option => {
+            if (!option.value) {
+                option.hidden = false;
+                option.disabled = false;
+                return;
+            }
+            const matches = !selectedProviderId || option.dataset.providerId === selectedProviderId;
+            option.hidden = !matches;
+            option.disabled = !matches;
+            if (!matches && option.selected) {
+                selectedOptionInvalid = true;
+            }
+        });
+
+        if (selectedOptionInvalid) {
+            technicianSelect.value = '';
+        }
+    };
+
+    providerSelect.addEventListener('change', filterTechnicians);
+    filterTechnicians();
 });
 
 // Photo Lightbox Modal handler

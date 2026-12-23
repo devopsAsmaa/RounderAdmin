@@ -59,7 +59,15 @@ class AdminEmergencyAdminService
             ->withQueryString();
 
         $providers = ProviderProfile::query()->join('users', 'provider_profiles.user_id', '=', 'users.id')
-            ->where('provider_profiles.is_approved', true)->select('provider_profiles.id', 'provider_profiles.company_name', 'users.name')
+            ->where('provider_profiles.is_approved', true)
+            ->whereHas('providerContracts', function ($contractQuery) {
+                $contractQuery->whereHas('status', fn ($s) => $s->where('code', ContractStatusCode::Active->value))
+                    ->whereDate('starts_on', '<=', today())
+                    ->where(function ($q) {
+                        $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', today());
+                    });
+            })
+            ->select('provider_profiles.id', 'provider_profiles.company_name', 'users.name')
             ->orderBy('provider_profiles.company_name')->get();
 
         $statuses = EmergencyRequestStatus::query()->leftJoin('emergency_request_status_translations', function ($join) use ($locale) {
@@ -81,7 +89,20 @@ class AdminEmergencyAdminService
         )->orderBy('emergency_types.id')->get();
 
         $technicians = User::query()->where('is_technician', true)
-            ->leftJoin('provider_profiles', 'users.provider_profile_id', '=', 'provider_profiles.id')
+            ->join('provider_profiles', 'users.provider_profile_id', '=', 'provider_profiles.id')
+            ->where('provider_profiles.is_approved', true)
+            ->whereExists(function ($sub) {
+                $sub->select(DB::raw(1))
+                    ->from('provider_contracts')
+                    ->join('provider_contract_statuses', 'provider_contracts.status_id', '=', 'provider_contract_statuses.id')
+                    ->whereColumn('provider_contracts.provider_profile_id', 'provider_profiles.id')
+                    ->where('provider_contract_statuses.code', ContractStatusCode::Active->value)
+                    ->whereDate('provider_contracts.starts_on', '<=', today())
+                    ->where(function ($q) {
+                        $q->whereNull('provider_contracts.ends_on')
+                            ->orWhereDate('provider_contracts.ends_on', '>=', today());
+                    });
+            })
             ->select('users.id', 'users.name', 'users.phone', 'users.provider_profile_id', 'provider_profiles.company_name as provider_name')
             ->orderBy('users.name')->get();
 

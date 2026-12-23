@@ -816,6 +816,7 @@
     "Choose only active services offered by your company.": "Choose only active services offered by your company.",
     "Choose active sub-services that belong to the selected services.": "Choose active sub-services that belong to the selected services.",
     "Choose a technician assigned to this service and sub-service.": "Choose a technician assigned to this service and sub-service.",
+    "Choose a provider assigned to this service.": "Choose a provider assigned to this service.",
     "Keep services required by the technician’s active orders selected.": "Keep services required by the technician’s active orders selected.",
     "Keep sub-services required by the technician’s active orders selected.": "Keep sub-services required by the technician’s active orders selected.",
     "Technicians can only be assigned to active service orders.": "Technicians can only be assigned to active service orders.",

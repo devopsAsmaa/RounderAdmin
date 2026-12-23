@@ -739,9 +739,11 @@
                                             <select class="form-select provider-select" name="provider_profile_id" style="border-radius: 10px; border-color: #ccdcd6; padding: 0.6rem 0.9rem;">
                                                 <option value="">{{ __('Choose provider') }} ({{ __('Not assigned yet') }})</option>
                                                 @foreach($providers as $provider)
-                                                    <option value="{{ $provider->id }}" @selected($order->provider_profile_id === $provider->id)>
-                                                        {{ $provider->company_name }} · {{ $provider->name }}
-                                                    </option>
+                                                    @if($provider->services->contains('id', $order->service_id))
+                                                        <option value="{{ $provider->id }}" @selected($order->provider_profile_id === $provider->id)>
+                                                            {{ $provider->company_name }} · {{ $provider->name }}
+                                                        </option>
+                                                    @endif
                                                 @endforeach
                                             </select>
                                         </div>
@@ -754,9 +756,15 @@
                                             <select class="form-select technician-select" name="technician_id" style="border-radius: 10px; border-color: #ccdcd6; padding: 0.6rem 0.9rem;">
                                                 <option value="">{{ __('No technician / Not assigned') }}</option>
                                                 @foreach($technicians as $tech)
-                                                    <option value="{{ $tech->id }}" data-provider-id="{{ $tech->provider_profile_id }}" @selected((int)$order->technician_id === (int)$tech->id)>
-                                                        {{ $tech->name }} @if($tech->provider_name) ({{ $tech->provider_name }}) @endif
-                                                    </option>
+                                                    @php
+                                                        $supportsOrderService = $tech->technicianServices->contains('id', $order->service_id)
+                                                            && ($order->sub_service_id === null || $tech->technicianSubServices->contains('id', $order->sub_service_id));
+                                                    @endphp
+                                                    @if($supportsOrderService)
+                                                        <option value="{{ $tech->id }}" data-provider-id="{{ $tech->provider_profile_id }}" @selected((int)$order->technician_id === (int)$tech->id)>
+                                                            {{ $tech->name }} @if($tech->provider_name) ({{ $tech->provider_name }}) @endif
+                                                        </option>
+                                                    @endif
                                                 @endforeach
                                             </select>
                                         </div>
@@ -850,21 +858,51 @@ $(document).ready(function () {
     });
 });
 
-// Sync status dropdown & gross amount requirement in modals
+// Sync status dropdown, gross amount requirement, and technician filtering in modals
 document.querySelectorAll('.modal').forEach(modal => {
     const select = modal.querySelector('.status-select');
     const amount = modal.querySelector('.gross-amount');
-    if (!select || !amount) return;
+    if (select && amount) {
+        const sync = () => {
+            const option = select.selectedOptions[0];
+            const code = option ? option.dataset.code : '';
+            const complete = code === 'completed';
+            amount.required = complete;
+            amount.placeholder = complete ? @json(__('Final amount for commission')) : @json(__('Optional final amount'));
+        };
+        select.addEventListener('change', sync);
+        sync();
+    }
 
-    const sync = () => {
-        const option = select.selectedOptions[0];
-        const code = option ? option.dataset.code : '';
-        const complete = code === 'completed';
-        amount.required = complete;
-        amount.placeholder = complete ? @json(__('Final amount for commission')) : @json(__('Optional final amount'));
-    };
-    select.addEventListener('change', sync);
-    sync();
+    const providerSelect = modal.querySelector('.provider-select');
+    const technicianSelect = modal.querySelector('.technician-select');
+    if (providerSelect && technicianSelect) {
+        const filterTechnicians = () => {
+            const selectedProviderId = providerSelect.value;
+            let selectedOptionInvalid = false;
+
+            Array.from(technicianSelect.options).forEach(option => {
+                if (!option.value) {
+                    option.hidden = false;
+                    option.disabled = false;
+                    return;
+                }
+                const matches = !selectedProviderId || option.dataset.providerId === selectedProviderId;
+                option.hidden = !matches;
+                option.disabled = !matches;
+                if (!matches && option.selected) {
+                    selectedOptionInvalid = true;
+                }
+            });
+
+            if (selectedOptionInvalid) {
+                technicianSelect.value = '';
+            }
+        };
+
+        providerSelect.addEventListener('change', filterTechnicians);
+        filterTechnicians();
+    }
 });
 
 // View switch handler (Table vs Cards) with localStorage memory

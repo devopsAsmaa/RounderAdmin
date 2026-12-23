@@ -177,11 +177,7 @@ class AdminServiceOrderAdminService
             ->paginate((int) ($input['per_page'] ?? 25))
             ->withQueryString();
 
-        $providers = ProviderProfile::query()->join('users', 'provider_profiles.user_id', '=', 'users.id')
-            ->where('provider_profiles.is_approved', true)
-            ->select('provider_profiles.id', 'provider_profiles.company_name', 'users.name')
-            ->orderBy('provider_profiles.company_name')
-            ->get();
+        $providers = $this->activeApprovedProviders();
 
         $statuses = BookingStatus::query()->join('booking_status_translations', function ($join) use ($locale) {
             $join->on('booking_statuses.id', '=', 'booking_status_translations.booking_status_id')
@@ -189,7 +185,21 @@ class AdminServiceOrderAdminService
         })->select('booking_statuses.id', 'booking_statuses.code', 'booking_status_translations.name')->get();
 
         $technicians = User::query()->where('is_technician', true)
-            ->leftJoin('provider_profiles', 'users.provider_profile_id', '=', 'provider_profiles.id')
+            ->with(['technicianServices:id', 'technicianSubServices:id'])
+            ->join('provider_profiles', 'users.provider_profile_id', '=', 'provider_profiles.id')
+            ->where('provider_profiles.is_approved', true)
+            ->whereExists(function ($sub) {
+                $sub->select(DB::raw(1))
+                    ->from('provider_contracts')
+                    ->join('provider_contract_statuses', 'provider_contracts.status_id', '=', 'provider_contract_statuses.id')
+                    ->whereColumn('provider_contracts.provider_profile_id', 'provider_profiles.id')
+                    ->where('provider_contract_statuses.code', ContractStatusCode::Active->value)
+                    ->whereDate('provider_contracts.starts_on', '<=', today())
+                    ->where(function ($q) {
+                        $q->whereNull('provider_contracts.ends_on')
+                            ->orWhereDate('provider_contracts.ends_on', '>=', today());
+                    });
+            })
             ->select('users.id', 'users.name', 'users.phone', 'users.provider_profile_id', 'provider_profiles.company_name as provider_name')
             ->orderBy('users.name')->get();
 
@@ -335,9 +345,7 @@ class AdminServiceOrderAdminService
 
         DomainViolation::unless($booking, FailureReason::NotFound);
 
-        $providers = ProviderProfile::query()->join('users', 'provider_profiles.user_id', '=', 'users.id')
-            ->where('provider_profiles.is_approved', true)->select('provider_profiles.id', 'provider_profiles.company_name', 'users.name')
-            ->orderBy('provider_profiles.company_name')->get();
+        $providers = $this->activeApprovedProviders((int) $booking->service_id);
 
         $statuses = BookingStatus::query()->join('booking_status_translations', function ($join) use ($locale) {
             $join->on('booking_statuses.id', '=', 'booking_status_translations.booking_status_id')
@@ -345,11 +353,54 @@ class AdminServiceOrderAdminService
         })->select('booking_statuses.id', 'booking_statuses.code', 'booking_status_translations.name')->get();
 
         $technicians = User::query()->where('is_technician', true)
-            ->leftJoin('provider_profiles', 'users.provider_profile_id', '=', 'provider_profiles.id')
+            ->whereHas('technicianServices', fn ($q) => $q->where('services.id', $booking->service_id))
+            ->when($booking->sub_service_id !== null, fn ($q) => $q->whereHas(
+                'technicianSubServices',
+                fn ($sub) => $sub->where('sub_services.id', $booking->sub_service_id)
+            ))
+            ->join('provider_profiles', 'users.provider_profile_id', '=', 'provider_profiles.id')
+            ->where('provider_profiles.is_approved', true)
+            ->whereExists(function ($sub) {
+                $sub->select(DB::raw(1))
+                    ->from('provider_contracts')
+                    ->join('provider_contract_statuses', 'provider_contracts.status_id', '=', 'provider_contract_statuses.id')
+                    ->whereColumn('provider_contracts.provider_profile_id', 'provider_profiles.id')
+                    ->where('provider_contract_statuses.code', ContractStatusCode::Active->value)
+                    ->whereDate('provider_contracts.starts_on', '<=', today())
+                    ->where(function ($q) {
+                        $q->whereNull('provider_contracts.ends_on')
+                            ->orWhereDate('provider_contracts.ends_on', '>=', today());
+                    });
+            })
             ->select('users.id', 'users.name', 'users.phone', 'users.provider_profile_id', 'provider_profiles.company_name as provider_name')
             ->orderBy('users.name')->get();
 
         return compact('booking', 'providers', 'statuses', 'technicians');
+    }
+
+    /**
+     * استرجاع مزودي الخدمة المعتمدين الذين لديهم عقد نشط وساري حالياً فقط.
+     *
+     * @param int|null $serviceId
+     * @return \Illuminate\Database\Eloquent\Collection<int, ProviderProfile>
+     */
+    private function activeApprovedProviders(?int $serviceId = null)
+    {
+        return ProviderProfile::query()
+            ->with('services:id')
+            ->join('users', 'provider_profiles.user_id', '=', 'users.id')
+            ->where('provider_profiles.is_approved', true)
+            ->whereHas('providerContracts', function ($query) {
+                $query->whereHas('status', fn ($s) => $s->where('code', ContractStatusCode::Active->value))
+                    ->whereDate('starts_on', '<=', today())
+                    ->where(function ($q) {
+                        $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', today());
+                    });
+            })
+            ->when($serviceId !== null, fn ($q) => $q->whereHas('services', fn ($s) => $s->where('services.id', $serviceId)))
+            ->select('provider_profiles.id', 'provider_profiles.company_name', 'users.name')
+            ->orderBy('provider_profiles.company_name')
+            ->get();
     }
 
     /**
@@ -401,6 +452,15 @@ class AdminServiceOrderAdminService
 
         if ($providerId) {
             DomainViolation::unless(ProviderProfile::query()->where('id', $providerId)->where('is_approved', true)->exists(), FailureReason::InvalidInput, __('Choose an approved provider.'));
+            $offersService = ProviderProfile::query()
+                ->where('id', $providerId)
+                ->whereHas('services', fn ($q) => $q->where('services.id', $booking->service_id))
+                ->exists();
+            if (!$offersService) {
+                throw ValidationException::withMessages([
+                    'provider_profile_id' => __('Choose a provider assigned to this service.'),
+                ]);
+            }
             if ($assignment && (int) $assignment->provider_profile_id === (int) $providerId) {
                 $contract = ProviderContract::query()->where('id', $assignment->provider_contract_id)->first();
             } else {
@@ -414,6 +474,24 @@ class AdminServiceOrderAdminService
                     })->orderByDesc('provider_contracts.starts_on')->select('provider_contracts.*')->first();
             }
             DomainViolation::unless($contract, FailureReason::InvalidInput, __('Provider needs an active contract before assignment.'));
+        }
+        if ($hasTechnician && $technicianId) {
+            $eligibleTech = User::query()
+                ->where('id', $technicianId)
+                ->where('is_technician', true)
+                ->when($providerId, fn ($q) => $q->where('provider_profile_id', $providerId))
+                ->whereHas('technicianServices', fn ($q) => $q->where('services.id', $booking->service_id))
+                ->when($booking->sub_service_id !== null, fn ($q) => $q->whereHas(
+                    'technicianSubServices',
+                    fn ($sub) => $sub->where('sub_services.id', $booking->sub_service_id)
+                ))
+                ->exists();
+
+            if (!$eligibleTech) {
+                throw ValidationException::withMessages([
+                    'technician_id' => __('Choose a technician assigned to this service and sub-service.'),
+                ]);
+            }
         }
         if ($targetStatus->code === BookingStatusCode::Confirmed->value && !$providerId) {
             throw ValidationException::withMessages(['provider_profile_id' => __('Select a provider before confirming this booking.')]);

@@ -370,6 +370,13 @@ class ApiBookingService
 
         $providersQuery = ProviderProfile::query()
             ->where('is_approved', true)
+            ->whereHas('providerContracts', function ($contractQuery) {
+                $contractQuery->whereHas('status', fn ($s) => $s->where('code', ContractStatusCode::Active->value))
+                    ->whereDate('starts_on', '<=', today())
+                    ->where(function ($q) {
+                        $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', today());
+                    });
+            })
             ->when($serviceId, fn ($query) => $query->whereHas('services', fn ($services) => $services->whereKey($serviceId)))
             ->with('user:id,name,phone')
             ->orderBy('company_name');
@@ -455,9 +462,16 @@ class ApiBookingService
         }
     }
 
-    // كل المزودين المعتمدين المربوطين بالخدمة (provider_services)
+    // كل المزودين المعتمدين المربوطين بالخدمة (provider_services) ولديهم عقد نشط وساري
     $providers = ProviderProfile::query()
         ->where('is_approved', true)
+        ->whereHas('providerContracts', function ($contractQuery) {
+            $contractQuery->whereHas('status', fn ($s) => $s->where('code', ContractStatusCode::Active->value))
+                ->whereDate('starts_on', '<=', today())
+                ->where(function ($q) {
+                    $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', today());
+                });
+        })
         ->when($serviceId, fn ($query) => $query->whereHas('services', fn ($services) => $services->whereKey($serviceId)))
         ->with('user:id,name,phone')
         ->orderBy('company_name')
@@ -516,19 +530,38 @@ class ApiBookingService
                 $providerProfile = ProviderProfile::where('id', $data['service_provider_id'])
                     ->where('is_approved', true)
                     ->first();
-                if ($providerProfile) {
-                    $serviceProviderId = $providerProfile->id;
-                    $providerUserId = $providerProfile->user_id;
-
-                    $contract = ProviderContract::query()
-                        ->where('provider_profile_id', $providerProfile->id)
-                        ->where(function ($q) {
-                            $q->whereHas('status', fn ($s) => $s->where('code', ContractStatusCode::Active->value))
-                              ->orWhereNull('ends_on');
-                        })
-                        ->latest('id')
-                        ->first();
+                if (!$providerProfile) {
+                    throw ValidationException::withMessages([
+                        'service_provider_id' => __('Choose an approved provider.'),
+                    ]);
                 }
+
+                $offersService = $providerProfile->services()
+                    ->where('services.id', $service->id)
+                    ->exists();
+                if (!$offersService) {
+                    throw ValidationException::withMessages([
+                        'service_provider_id' => __('Choose a provider assigned to this service.'),
+                    ]);
+                }
+
+                $contract = ProviderContract::query()
+                    ->where('provider_profile_id', $providerProfile->id)
+                    ->whereHas('status', fn ($s) => $s->where('code', ContractStatusCode::Active->value))
+                    ->whereDate('starts_on', '<=', today())
+                    ->where(function ($q) {
+                        $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', today());
+                    })
+                    ->orderByDesc('starts_on')
+                    ->first();
+                if (!$contract) {
+                    throw ValidationException::withMessages([
+                        'service_provider_id' => __('Provider needs an active contract before assignment.'),
+                    ]);
+                }
+
+                $serviceProviderId = $providerProfile->id;
+                $providerUserId = $providerProfile->user_id;
             }
 
             $residentHomeId = $data['resident_home_id'] ?? null;
