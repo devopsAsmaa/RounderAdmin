@@ -8,6 +8,7 @@ use App\Modules\Identity\Models\User;
 use App\Modules\Properties\Requests\ApiResidentHomeIndexRequest;
 use App\Modules\Properties\Requests\ApiResidentHomeLinkRequest;
 use App\Modules\Properties\Requests\ApiAddUnitRequest;
+use App\Modules\Properties\Requests\ApiUpdateUnitRequest;
 use App\Modules\Properties\Requests\ApiAddPropertyRequest;
 use App\Modules\Properties\Requests\ApiSetPrimaryHomeRequest;
 use App\Modules\Properties\Requests\ApiDeleteUnitRequest;
@@ -55,6 +56,17 @@ class ResidentHomeController extends Controller
     public function addUnit(ApiAddUnitRequest $request): \Illuminate\Http\JsonResponse
     {
         return response()->json($this->service->addUnit($request->validated(), $request->user()), 201);
+    }
+
+    /**
+     * تعديل بيانات السكن أو الوحدة السكنية للساكن.
+     * @param ApiUpdateUnitRequest $request
+     * @param int $id
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function updateUnit(ApiUpdateUnitRequest $request, int $id): \Illuminate\Http\JsonResponse
+    {
+        return response()->json($this->service->updateUnit($request->validated(), $request->user(), $id), 200);
     }
 
     /**

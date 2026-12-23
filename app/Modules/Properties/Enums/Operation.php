@@ -8,6 +8,7 @@ enum Operation: string
     case AdminHomeDelete = 'AdminHomeService.delete';
     case ApiResidentHomeLink = 'ApiResidentHomeService.link';
     case ApiAddUnit = 'ApiResidentHomeService.addUnit';
+    case ApiUpdateUnit = 'ApiResidentHomeService.updateUnit';
     case ApiAddProperty = 'ApiResidentHomeService.addProperty';
     case ApiSetPrimaryHome = 'ApiResidentHomeService.setPrimary';
     case ApiDeleteUnit = 'ApiResidentHomeService.deleteUnit';

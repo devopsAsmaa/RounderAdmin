@@ -8,6 +8,7 @@ Route::prefix('v1/resident')->middleware(['auth:sanctum', 'resident'])->group(fu
     Route::get('/homes', [\App\Modules\Properties\Controllers\Api\ResidentHomeController::class, 'index']);
     Route::post('/homes', [\App\Modules\Properties\Controllers\Api\ResidentHomeController::class, 'addUnit'])->middleware('throttle:10,1');
     Route::post('/homes/add-unit', [\App\Modules\Properties\Controllers\Api\ResidentHomeController::class, 'addUnit'])->middleware('throttle:10,1');
+    Route::match(['put', 'patch'], '/homes/edit-unit/{id}', [\App\Modules\Properties\Controllers\Api\ResidentHomeController::class, 'updateUnit'])->whereNumber('id')->middleware('throttle:20,1');
     Route::post('/homes/set-primary', [\App\Modules\Properties\Controllers\Api\ResidentHomeController::class, 'setPrimary'])->middleware('throttle:10,1');
     Route::post('/homes/link', [\App\Modules\Properties\Controllers\Api\ResidentHomeController::class, 'link'])->middleware('throttle:10,1');
 

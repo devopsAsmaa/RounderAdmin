@@ -209,6 +209,140 @@ class ApiResidentHomeService
     }
 
     /**
+     * تعديل بيانات السكن أو الوحدة السكنية للساكن (تعديل جزئي).
+     * @param array $input
+     * @param ?User $actor
+     * @param int $id
+     * @return array
+     */
+    public function updateUnit(array $input, ?User $actor, int $id): array
+    {
+        return DB::transaction(function () use ($input, $actor, $id) {
+            $residentHome = ResidentHome::where('user_id', $actor->id)
+                ->where(function ($q) use ($id) {
+                    $q->where('id', $id)->orWhere('home_id', $id);
+                })
+                ->first();
+
+            DomainViolation::unless($residentHome, FailureReason::NotFound, 'السكن أو الوحدة غير موجودة أو غير مرتبطة بحسابك.');
+
+            $home = Home::findOrFail($residentHome->home_id);
+
+            $homeUpdates = [];
+            if (array_key_exists('custom_name', $input) && !empty($input['custom_name'])) {
+                $homeUpdates['name'] = $input['custom_name'];
+            }
+            if (array_key_exists('address', $input)) {
+                $homeUpdates['address'] = $input['address'];
+            }
+            if (array_key_exists('district', $input)) {
+                $homeUpdates['district'] = $input['district'];
+            }
+            if (array_key_exists('latitude', $input)) {
+                $homeUpdates['latitude'] = $input['latitude'];
+            }
+            if (array_key_exists('longitude', $input)) {
+                $homeUpdates['longitude'] = $input['longitude'];
+            }
+            if (array_key_exists('city_id', $input) && !empty($input['city_id'])) {
+                $homeUpdates['city_id'] = (int) $input['city_id'];
+            } elseif (array_key_exists('city_name', $input) && !empty($input['city_name'])) {
+                $cityName = trim((string) $input['city_name']);
+                $cityId = CityTranslation::where('name', 'like', "%{$cityName}%")->value('city_id');
+                if ($cityId) {
+                    $homeUpdates['city_id'] = (int) $cityId;
+                }
+            }
+            if (array_key_exists('floor_number', $input)) {
+                $homeUpdates['floors_count'] = !empty($input['floor_number']) && is_numeric($input['floor_number'])
+                    ? (int) $input['floor_number']
+                    : null;
+            }
+
+            if ($homeUpdates !== []) {
+                $home->update($homeUpdates);
+            }
+
+            $residentHomeUpdates = [];
+            if (array_key_exists('unit_number', $input)) {
+                $residentHomeUpdates['unit_label'] = $input['unit_number'];
+            }
+            if (array_key_exists('residence_type', $input)) {
+                $residentHomeUpdates['residence_type'] = $input['residence_type'];
+            }
+            if (array_key_exists('custom_name', $input)) {
+                $residentHomeUpdates['custom_name'] = $input['custom_name'];
+            }
+            if (array_key_exists('floor_number', $input)) {
+                $residentHomeUpdates['floor_number'] = $input['floor_number'];
+            }
+            if (array_key_exists('area_sqm', $input)) {
+                $residentHomeUpdates['area_sqm'] = $input['area_sqm'];
+            }
+            if (array_key_exists('ownership_type', $input)) {
+                $residentHomeUpdates['ownership_type'] = $input['ownership_type'];
+            }
+            if (array_key_exists('is_primary', $input)) {
+                $isPrimary = (bool) $input['is_primary'];
+                if ($isPrimary) {
+                    ResidentHome::where('user_id', $actor->id)
+                        ->where('id', '!=', $residentHome->id)
+                        ->update(['is_primary' => false]);
+                }
+                $residentHomeUpdates['is_primary'] = $isPrimary;
+            }
+
+            if ($residentHomeUpdates !== []) {
+                $residentHome->update($residentHomeUpdates);
+            }
+
+            $home->refresh();
+            $residentHome->refresh();
+            $home->load('city.translations');
+
+            DB::afterCommit(fn () => event(new PropertiesChanged(Operation::ApiUpdateUnit, $actor?->id)));
+
+            $cityName = $home->city?->translations->firstWhere('locale', app()->getLocale())?->name ?? $home->city?->code ?? '';
+
+            return [
+                'status' => true,
+                'message' => 'تم تحديث بيانات الوحدة بنجاح.',
+                'data' => [
+                    'id' => $residentHome->id,
+                    'resident_home_id' => $residentHome->id,
+                    'home_id' => $home->id,
+                    'property_id' => $home->id,
+                    'home_name' => $home->name,
+                    'property_name' => $home->name,
+                    'name' => $home->name,
+                    'property_code' => $home->property_code,
+                    'address' => $home->address,
+                    'district' => $home->district,
+                    'city' => $cityName,
+                    'unit_label' => $residentHome->unit_label,
+                    'unit_number' => $residentHome->unit_label,
+                    'residence_type' => $residentHome->residence_type,
+                    'residence_type_label' => match($residentHome->residence_type) {
+                        'apartment' => 'شقة',
+                        'villa' => 'فيلا',
+                        'floor' => 'دور',
+                        default => $residentHome->residence_type,
+                    },
+                    'floor_number' => $residentHome->floor_number,
+                    'custom_name' => $residentHome->custom_name,
+                    'area_sqm' => $residentHome->area_sqm ? (float) $residentHome->area_sqm : null,
+                    'ownership_type' => $residentHome->ownership_type,
+                    'ownership_type_label' => $residentHome->ownership_type === 'tenant' ? 'مستأجر' : 'مالك',
+                    'is_primary' => (bool) $residentHome->is_primary,
+                    'latitude' => $home->latitude,
+                    'longitude' => $home->longitude,
+                    'updated_at' => $residentHome->updated_at?->toIso8601String(),
+                ],
+            ];
+        });
+    }
+
+    /**
      * حفظ عقار جديد وربطه بالمستخدم تلقائياً، أو ربطه بكود عقار موجود مسبقاً.
      * @param array $input
      * @param ?User $actor
