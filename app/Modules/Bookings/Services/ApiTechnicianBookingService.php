@@ -9,6 +9,7 @@ use App\Modules\Bookings\Enums\BookingStatusCode;
 use App\Modules\Bookings\Enums\Operation;
 use App\Modules\Bookings\Events\BookingsChanged;
 use App\Modules\Bookings\Models\Booking;
+use App\Modules\Bookings\Models\BookingAdditionalWork;
 use App\Modules\Bookings\Models\BookingProviderAssignment;
 use App\Modules\Bookings\Models\BookingStatus;
 use App\Modules\Bookings\Models\BookingStatusTranslation;
@@ -27,6 +28,7 @@ use App\Modules\Providers\Services\CommissionService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /** قواعد عمل طلبات الفنيين المعتمدين؛ لا تعتمد على طلبات أو استجابات HTTP. */
@@ -83,6 +85,9 @@ class ApiTechnicianBookingService
                 'home.city',
                 'residentHome',
                 'bookingMedia',
+                'payments.status',
+                'bookingAdditionalWork.status.translations',
+                'bookingAdditionalWork.payments.status',
             ])
             ->where('technician_id', $actor->id);
 
@@ -435,6 +440,9 @@ class ApiTechnicianBookingService
                 'home.city',
                 'residentHome',
                 'bookingMedia',
+                'payments.status',
+                'bookingAdditionalWork.status.translations',
+                'bookingAdditionalWork.payments.status',
                 'statusHistory.status.translations',
             ])
             ->where('technician_id', $actor->id)
@@ -777,6 +785,114 @@ class ApiTechnicianBookingService
     }
 
     /**
+     * إنشاء طلب عمل إضافي من الفني وإرسال إشعار للعميل للموافقة عليه.
+     *
+     * @param int $bookingId
+     * @param array<string, mixed> $input
+     * @param ?User $actor
+     * @return array<string, mixed>
+     */
+    public function requestAdditionalWork(int $bookingId, array $input, ?User $actor): array
+    {
+        $this->ensureTechnician($actor);
+
+        $booking = Booking::query()
+            ->with(['resident', 'status'])
+            ->where('technician_id', $actor->id)
+            ->whereKey($bookingId)
+            ->first();
+
+        DomainViolation::unless($booking, FailureReason::NotFound, __('Order not found or not assigned to you.'));
+
+        $currentCode = $booking->status?->code;
+        DomainViolation::rejectIf(
+            in_array($currentCode, [BookingStatusCode::Completed->value, BookingStatusCode::Cancelled->value], true),
+            FailureReason::InvalidInput,
+            __('Additional work cannot be requested for completed or cancelled orders.')
+        );
+
+        $pendingStatusId = BookingStatus::query()
+            ->where('code', BookingStatusCode::Pending->value)
+            ->value('id');
+        DomainViolation::unless($pendingStatusId, FailureReason::Configuration, __('Booking pending status is not configured.'));
+
+        $work = DB::transaction(function () use ($booking, $input, $actor, $pendingStatusId) {
+            $reference = 'AW-' . $booking->id . '-' . strtoupper(Str::random(6));
+
+            $created = BookingAdditionalWork::query()->create([
+                'booking_id' => $booking->id,
+                'provider_id' => $actor->id,
+                'reference' => $reference,
+                'description' => trim((string) $input['description']),
+                'amount' => round((float) $input['amount'], 2),
+                'status_id' => $pendingStatusId,
+                'approved_at' => null,
+            ]);
+
+            $created->load('status.translations');
+
+            DB::afterCommit(function () use ($booking, $created): void {
+                app(\App\Modules\Notifications\Services\ResidentNotificationService::class)
+                    ->notifyAdditionalWorkRequested($booking, $created);
+                event(new BookingsChanged(Operation::ApiTechnicianUpdateStatus, $booking->technician_id));
+            });
+
+            return $created;
+        });
+
+        $locale = app()->getLocale();
+
+        return [
+            'status' => true,
+            'message' => __('Additional work request sent to customer for approval.'),
+            'data' => $work->toApiArray($locale),
+        ];
+    }
+
+    /**
+     * عرض طلبات العمل الإضافي للفني (لجميع طلباته أو لطلب محدد).
+     *
+     * @param ?int $bookingId
+     * @param array<string, mixed> $input
+     * @param ?User $actor
+     * @return array<string, mixed>
+     */
+    public function additionalWorks(?int $bookingId, array $input, ?User $actor): array
+    {
+        $this->ensureTechnician($actor);
+
+        $query = BookingAdditionalWork::query()
+            ->with(['status.translations', 'payments.status'])
+            ->latest('id');
+
+        if ($bookingId !== null) {
+            $exists = Booking::query()->where('technician_id', $actor->id)->whereKey($bookingId)->exists();
+            DomainViolation::unless($exists, FailureReason::NotFound, __('Order not found or not assigned to you.'));
+            $query->where('booking_id', $bookingId);
+        } else {
+            $query->where(function ($q) use ($actor) {
+                $q->where('provider_id', $actor->id)
+                  ->orWhereHas('booking', fn ($bq) => $bq->where('technician_id', $actor->id));
+            });
+
+            if (!empty($input['booking_id'])) {
+                $query->where('booking_id', (int) $input['booking_id']);
+            }
+        }
+
+        if (!empty($input['status_code'])) {
+            $query->whereHas('status', fn ($q) => $q->where('code', $input['status_code']));
+        }
+
+        $locale = app()->getLocale();
+
+        return [
+            'status' => true,
+            'data' => $query->get()->map(fn (BookingAdditionalWork $w) => $w->toApiArray($locale))->values(),
+        ];
+    }
+
+    /**
      * قبول الفني للطلب المسند إليه.
      * @param int $bookingId
      * @param array $input
@@ -1068,7 +1184,14 @@ class ApiTechnicianBookingService
             'distance_text' => $distanceText,
             'scheduled_at' => $booking->scheduled_at,
             'total_amount' => $booking->total_amount,
+            'payment_status' => $booking->paymentState(),
+            'is_paid' => $booking->paymentState() === 'paid',
+            'payment_method' => $booking->latestPaidOriginalPayment()?->payment_method,
+            'is_installment' => (bool) ($booking->latestPaidOriginalPayment()?->is_installment ?? false),
             'notes' => $booking->notes,
+            'additional_works' => $booking->relationLoaded('bookingAdditionalWork')
+                ? $booking->bookingAdditionalWork->map(fn (BookingAdditionalWork $w) => $w->toApiArray($locale))->values()
+                : [],
             'can_accept' => in_array($code, [BookingStatusCode::Pending->value, BookingStatusCode::Confirmed->value, BookingStatusCode::DelegateRejected->value], true) && $booking->technician_id,
             'can_start' => in_array($code, [BookingStatusCode::Pending->value, BookingStatusCode::Confirmed->value, BookingStatusCode::DelegateAccepted->value], true),
             'can_confirm' => in_array($code, [BookingStatusCode::Confirmed->value, BookingStatusCode::DelegateAccepted->value, BookingStatusCode::InProgress->value], true),

@@ -6,6 +6,7 @@ use App\Core\Enums\FailureReason;
 use App\Modules\Bookings\Enums\BookingStatusCode;
 
 use App\Modules\Bookings\Models\Booking;
+use App\Modules\Bookings\Models\BookingAdditionalWork;
 use App\Modules\Bookings\Models\BookingProviderAssignment;
 use App\Modules\Bookings\Models\BookingStatus;
 use App\Modules\Catalog\Models\Service;
@@ -41,7 +42,7 @@ class ApiBookingService
      */
     public function index(array $input, ?User $actor): mixed
     {
-        $query = Booking::with(['home', 'service.translations', 'subService.translations', 'status.translations', 'serviceProvider.user', 'rating', 'bookingMedia', 'payments.status'])
+        $query = Booking::with(['home', 'service.translations', 'subService.translations', 'status.translations', 'serviceProvider.user', 'rating', 'bookingMedia', 'payments.status', 'bookingAdditionalWork.status.translations', 'bookingAdditionalWork.payments.status'])
             ->where('resident_id', $actor->id);
 
         if (!empty($input['status_id'])) {
@@ -55,6 +56,8 @@ class ApiBookingService
         if (!empty($input['resident_home_id'])) {
             $query->where('resident_home_id', $input['resident_home_id']);
         }
+
+        $query->filterPaymentStatus($input['payment_status'] ?? null);
 
         $page = $query->latest()->paginate(max(1, min((int) ($input['per_page'] ?? 15), 50)));
         $locale = app()->getLocale();
@@ -73,6 +76,7 @@ class ApiBookingService
 
             $existingRating = $booking->rating;
             $paymentState = $booking->paymentState();
+            $paidPayment = $booking->latestPaidOriginalPayment();
 
             return [
                 'id' => $booking->id,
@@ -89,7 +93,10 @@ class ApiBookingService
                 'total_amount' => $booking->total_amount,
                 'payment_status' => $paymentState,
                 'is_paid' => $paymentState === 'paid',
+                'payment_method' => $paidPayment?->payment_method,
+                'is_installment' => (bool) ($paidPayment?->is_installment ?? false),
                 'can_pay' => $paymentState !== 'paid' && $code !== BookingStatusCode::Cancelled->value && $booking->total_amount > 0,
+                'additional_works' => $booking->bookingAdditionalWork->map(fn (BookingAdditionalWork $w) => $w->toApiArray($locale))->values(),
                 'service_provider_id' => $booking->service_provider_id,
                 'service_provider_name' => $provider?->company_name,
                 'service_provider' => $providerData,
@@ -143,7 +150,9 @@ class ApiBookingService
             'rating',
             'bookingMedia',
             'statusHistory',
-            'payments.status'
+            'payments.status',
+            'bookingAdditionalWork.status.translations',
+            'bookingAdditionalWork.payments.status',
         ])
         ->where('resident_id', $actor->id)
         ->findOrFail($bookingId);
@@ -186,7 +195,10 @@ class ApiBookingService
                 'total_amount' => $booking->total_amount,
                 'payment_status' => $paymentState,
                 'is_paid' => $paymentState === 'paid',
+                'payment_method' => $paidPayment?->payment_method,
+                'is_installment' => (bool) ($paidPayment?->is_installment ?? false),
                 'can_pay' => $paymentState !== 'paid' && $code !== BookingStatusCode::Cancelled->value && $booking->total_amount > 0,
+                'additional_works' => $booking->bookingAdditionalWork->map(fn (BookingAdditionalWork $w) => $w->toApiArray($locale))->values(),
                 'service_provider_id' => $booking->service_provider_id,
                 'service_provider_name' => $provider?->company_name,
                 'service_provider' => $providerData,
@@ -675,5 +687,117 @@ class ApiBookingService
         });
 
         return ['data' => $booking->fresh()->load('status.translations')];
+    }
+
+    /** عرض طلبات العمل الإضافي للعميل (لجميع طلباته أو لطلب محدد). */
+    public function additionalWorks(?int $bookingId, array $input, ?User $actor): array
+    {
+        DomainViolation::unless($actor, FailureReason::Unauthorized, __('Unauthenticated.'));
+
+        $query = BookingAdditionalWork::query()
+            ->with(['status.translations', 'payments.status'])
+            ->whereHas('booking', fn ($q) => $q->where('resident_id', $actor->id))
+            ->latest('id');
+
+        if ($bookingId !== null) {
+            $exists = Booking::query()->where('resident_id', $actor->id)->whereKey($bookingId)->exists();
+            DomainViolation::unless($exists, FailureReason::NotFound, __('Booking not found.'));
+            $query->where('booking_id', $bookingId);
+        } elseif (!empty($input['booking_id'])) {
+            $query->where('booking_id', (int) $input['booking_id']);
+        }
+
+        if (!empty($input['status_code'])) {
+            $query->whereHas('status', fn ($q) => $q->where('code', $input['status_code']));
+        }
+
+        $locale = app()->getLocale();
+
+        return [
+            'status' => true,
+            'data' => $query->get()->map(fn (BookingAdditionalWork $w) => $w->toApiArray($locale))->values(),
+        ];
+    }
+
+    /** موافقة العميل على طلب العمل الإضافي وإضافة تكلفته لإجمالي الطلب. */
+    public function approveAdditionalWork(int $bookingId, int $workId, ?User $actor): array
+    {
+        return $this->decideAdditionalWork($bookingId, $workId, $actor, true);
+    }
+
+    /** رفض العميل لطلب العمل الإضافي. */
+    public function rejectAdditionalWork(int $bookingId, int $workId, ?User $actor): array
+    {
+        return $this->decideAdditionalWork($bookingId, $workId, $actor, false);
+    }
+
+    /**
+     * تنفيذ قرار العميل (موافقة أو رفض) على طلب العمل الإضافي.
+     *
+     * @return array<string, mixed>
+     */
+    private function decideAdditionalWork(int $bookingId, int $workId, ?User $actor, bool $approve): array
+    {
+        DomainViolation::unless($actor, FailureReason::Unauthorized, __('Unauthenticated.'));
+
+        $targetCode = $approve ? BookingStatusCode::Confirmed->value : BookingStatusCode::Cancelled->value;
+        $targetStatusId = BookingStatus::query()->where('code', $targetCode)->value('id');
+        DomainViolation::unless($targetStatusId, FailureReason::Configuration, __('Target booking status is not configured.'));
+
+        $result = DB::transaction(function () use ($bookingId, $workId, $actor, $approve, $targetStatusId) {
+            $booking = Booking::query()
+                ->where('resident_id', $actor->id)
+                ->whereKey($bookingId)
+                ->lockForUpdate()
+                ->first();
+
+            DomainViolation::unless($booking, FailureReason::NotFound, __('Booking not found.'));
+
+            $work = BookingAdditionalWork::query()
+                ->with('status')
+                ->where('booking_id', $booking->id)
+                ->whereKey($workId)
+                ->lockForUpdate()
+                ->first();
+
+            DomainViolation::unless($work, FailureReason::NotFound, __('Additional work request not found.'));
+            DomainViolation::unless(
+                $work->status?->code === BookingStatusCode::Pending->value,
+                FailureReason::Conflict,
+                __('This additional work request has already been processed.')
+            );
+
+            $work->update([
+                'status_id' => $targetStatusId,
+                'approved_at' => $approve ? now() : null,
+            ]);
+
+            $freshBooking = $booking->fresh(['payments.status', 'bookingAdditionalWork.status.translations', 'bookingAdditionalWork.payments.status']);
+            $freshWork = $work->fresh(['status.translations', 'payments.status']);
+
+            DB::afterCommit(function () use ($freshBooking, $freshWork, $approve, $actor): void {
+                app(\App\Modules\Notifications\Services\TechnicianNotificationService::class)
+                    ->notifyAdditionalWorkDecision($freshBooking, $freshWork, $approve);
+                event(new BookingsChanged(Operation::ApiBookingAdditionalWorkDecision, $actor->id));
+            });
+
+            return [$freshBooking, $freshWork];
+        });
+
+        /** @var Booking $freshBooking */
+        /** @var BookingAdditionalWork $freshWork */
+        [$freshBooking, $freshWork] = $result;
+        $locale = app()->getLocale();
+
+        return [
+            'status' => true,
+            'message' => $approve
+                ? __('Additional work approved. You can pay for it separately.')
+                : __('Additional work rejected.'),
+            'data' => [
+                'additional_work' => $freshWork->toApiArray($locale),
+                'total_amount' => $freshBooking->total_amount,
+            ],
+        ];
     }
 }

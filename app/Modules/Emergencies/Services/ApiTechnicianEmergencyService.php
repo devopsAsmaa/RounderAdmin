@@ -92,6 +92,7 @@ class ApiTechnicianEmergencyService
                 'residentHome',
                 'assignment.providerProfile',
                 'emergencyRequestUpdates',
+                'payments.status',
             ])
             ->where(function ($q) use ($actor) {
                 $q->where('handled_by', $actor->id);
@@ -276,6 +277,7 @@ class ApiTechnicianEmergencyService
                 'residentHome',
                 'assignment.providerProfile',
                 'emergencyRequestUpdates.status.translations',
+                'payments.status',
             ])
             ->where(function ($q) use ($actor) {
                 $q->where('handled_by', $actor->id);
@@ -391,6 +393,7 @@ class ApiTechnicianEmergencyService
                 'residentHome',
                 'assignment.providerProfile',
                 'emergencyRequestUpdates.status.translations',
+                'payments.status',
             ]);
 
             return [
@@ -457,6 +460,7 @@ class ApiTechnicianEmergencyService
                 'residentHome',
                 'assignment.providerProfile',
                 'emergencyRequestUpdates.status.translations',
+                'payments.status',
             ]);
 
             return [
@@ -649,6 +653,7 @@ class ApiTechnicianEmergencyService
                 'residentHome',
                 'assignment.providerProfile',
                 'emergencyRequestUpdates.status.translations',
+                'payments.status',
             ]);
 
             return [
@@ -884,6 +889,7 @@ class ApiTechnicianEmergencyService
                 'residentHome',
                 'assignment.providerProfile',
                 'emergencyRequestUpdates.status.translations',
+                'payments.status',
             ]);
 
             $locale = app()->getLocale();
@@ -1003,6 +1009,11 @@ class ApiTechnicianEmergencyService
             'contact_phone' => $request->contact_phone ?: $resident?->phone,
             'client_name' => $resident?->name,
             'description' => $request->description,
+            'total_amount' => $request->total_amount,
+            'payment_status' => $request->paymentState(),
+            'is_paid' => $request->paymentState() === 'paid',
+            'payment_method' => $request->latestPaidPayment()?->payment_method,
+            'is_installment' => (bool) ($request->latestPaidPayment()?->is_installment ?? false),
             'last_update' => $lastUpdateString,
             'is_accepted' => in_array($code, [EmergencyStatusCode::DelegateAccepted->value, EmergencyStatusCode::Assigned->value], true),
             'is_started' => $code === EmergencyStatusCode::OnTheWay->value,

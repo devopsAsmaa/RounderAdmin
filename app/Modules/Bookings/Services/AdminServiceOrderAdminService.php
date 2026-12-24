@@ -48,7 +48,7 @@ class AdminServiceOrderAdminService
     protected function buildOrdersQuery(array $input, string $locale): \Illuminate\Database\Eloquent\Builder
     {
         $query = Booking::query()
-            ->with('bookingMedia')
+            ->with(['bookingMedia', 'payments.status'])
             ->join('users as residents', 'bookings.resident_id', '=', 'residents.id')
             ->join('homes', 'bookings.home_id', '=', 'homes.id')
             ->join('services', 'bookings.service_id', '=', 'services.id')
@@ -93,6 +93,9 @@ class AdminServiceOrderAdminService
         if (!empty($statusId)) {
             $query->where('bookings.booking_status_id', (int) $statusId);
         }
+
+        // فلترة حالة الدفع (مدفوع / غير مدفوع)
+        $query->filterPaymentStatus($input['payment_status'] ?? null);
 
         // فلترة مزود الخدمة
         if (!empty($input['provider_id'])) {
@@ -228,6 +231,7 @@ class AdminServiceOrderAdminService
             ['title' => 'مزود الخدمة', 'width' => 32, 'align' => 'right'],
             ['title' => 'المندوب / الفني', 'width' => 22, 'align' => 'right'],
             ['title' => 'حالة الطلب', 'width' => 20, 'align' => 'center'],
+            ['title' => 'حالة الدفع', 'width' => 16, 'align' => 'center'],
             ['title' => 'المبلغ (ر.س)', 'width' => 20, 'align' => 'center', 'is_amount' => true],
             ['title' => 'تاريخ ووقت الطلب', 'width' => 22, 'align' => 'center'],
             ['title' => 'الموعد المجدول', 'width' => 22, 'align' => 'center'],
@@ -241,6 +245,7 @@ class AdminServiceOrderAdminService
             $providerName = $o->provider_name ?: 'غير معيّن';
             $technicianName = $o->technician_name ?: '—';
             $statusName = $o->status_name ?: $o->status_code;
+            $paymentLabel = $o->paymentState() === 'paid' ? 'مدفوع' : 'غير مدفوع';
             $amountStr = number_format((float) $o->total_amount, 2, '.', '') . ' ر.س';
             $createdStr = $o->created_at ? $o->created_at->format('Y-m-d H:i') : '—';
             $scheduledStr = $o->scheduled_at ? date('Y-m-d H:i', strtotime($o->scheduled_at)) : '—';
@@ -255,6 +260,7 @@ class AdminServiceOrderAdminService
                 $providerName,
                 $technicianName,
                 $statusName,
+                $paymentLabel,
                 $amountStr,
                 $createdStr,
                 $scheduledStr,
@@ -265,6 +271,7 @@ class AdminServiceOrderAdminService
         $totalRow = [
             'الإجمالي',
             'عدد الطلبات: ' . $totalCount,
+            '',
             '',
             '',
             '',
@@ -326,6 +333,7 @@ class AdminServiceOrderAdminService
                 'providerCommissionEntries.status',
                 'providerCommissionEntries.providerProfile',
                 'bookingAdditionalWork.status',
+                'bookingAdditionalWork.payments.status',
                 'bookingAdditionalWork.provider',
                 'bookingRatings.resident',
                 'bookingWarranties.provider',

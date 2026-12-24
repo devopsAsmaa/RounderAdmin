@@ -1390,5 +1390,18 @@
     "Password reset verification code sent successfully.": "تم إرسال رمز استعادة كلمة المرور بنجاح.",
     "Invalid or expired verification code.": "رمز التحقق غير صحيح أو منتهي الصلاحية.",
     "Password has been reset successfully.": "تم إعادة تعيين كلمة المرور بنجاح.",
-    "No account found for this mobile number.": "لا يوجد حساب مسجل بهذا الرقم."
+    "No account found for this mobile number.": "لا يوجد حساب مسجل بهذا الرقم.",
+    "Payment status": "حالة الدفع",
+    "All payment statuses": "كل حالات الدفع",
+    "Paid": "مدفوع",
+    "Unpaid": "غير مدفوع",
+    "Additional work cannot be requested for completed or cancelled orders.": "لا يمكن طلب عمل إضافي لطلب مكتمل أو ملغي.",
+    "Additional work request sent to customer for approval.": "تم إرسال طلب العمل الإضافي للعميل للموافقة.",
+    "Additional work request not found.": "طلب العمل الإضافي غير موجود.",
+    "This additional work request has already been processed.": "تم الرد على طلب العمل الإضافي مسبقاً.",
+    "Additional work approved and added to order total.": "تمت الموافقة على العمل الإضافي وإضافته لإجمالي الطلب.",
+    "Additional work approved. You can pay for it separately.": "تمت الموافقة على العمل الإضافي. يمكنك دفعه بشكل مستقل.",
+    "Additional work rejected.": "تم رفض طلب العمل الإضافي.",
+    "Payment method": "وسيلة الدفع",
+    "Installment": "تقسيط"
 }

@@ -4,6 +4,7 @@ namespace App\Modules\Bookings\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Bookings\Requests\ApiTechnicianAcceptOrderRequest;
+use App\Modules\Bookings\Requests\ApiTechnicianAdditionalWorkRequest;
 use App\Modules\Bookings\Requests\ApiTechnicianConfirmOrderRequest;
 use App\Modules\Bookings\Requests\ApiTechnicianDeclineOrderRequest;
 use App\Modules\Bookings\Requests\ApiTechnicianOrderIndexRequest;
@@ -114,6 +115,39 @@ class TechnicianBookingController extends Controller
         }
 
         return response()->json($this->service->confirmOrder($bookingId, $input, $request->user()), 200);
+    }
+
+    /**
+     * عرض جميع طلبات العمل الإضافي الخاصة بالفني.
+     */
+    public function allAdditionalWorks(\Illuminate\Http\Request $request): JsonResponse
+    {
+        return response()->json(
+            $this->service->additionalWorks(null, $request->only(['status_code', 'booking_id']), $request->user()),
+            200
+        );
+    }
+
+    /**
+     * عرض طلبات العمل الإضافي لطلب محدد مسند للفني.
+     */
+    public function additionalWorks(int $bookingId, \Illuminate\Http\Request $request): JsonResponse
+    {
+        return response()->json(
+            $this->service->additionalWorks($bookingId, $request->only(['status_code']), $request->user()),
+            200
+        );
+    }
+
+    /**
+     * إرسال طلب عمل إضافي من الفني على الطلب المسند إليه (يُرسل إشعاراً للعميل للموافقة).
+     */
+    public function requestAdditionalWork(int $bookingId, ApiTechnicianAdditionalWorkRequest $request): JsonResponse
+    {
+        return response()->json(
+            $this->service->requestAdditionalWork($bookingId, $request->validated(), $request->user()),
+            201
+        );
     }
 
     /**

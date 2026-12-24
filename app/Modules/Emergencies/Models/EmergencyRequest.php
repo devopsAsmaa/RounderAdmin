@@ -2,6 +2,8 @@
 
 namespace App\Modules\Emergencies\Models;
 
+use App\Modules\Finance\Enums\PaymentStatusCode;
+use App\Modules\Finance\Models\Payment;
 use App\Modules\Properties\Models\Home;
 use App\Modules\Providers\Models\ProviderCommissionEntry;
 use App\Modules\Properties\Models\ResidentHome;
@@ -28,6 +30,7 @@ class EmergencyRequest extends Model
         'contact_phone',
         'location_details',
         'description',
+        'total_amount',
         'requested_at',
         'dispatched_at',
         'resolved_at',
@@ -47,6 +50,7 @@ class EmergencyRequest extends Model
             'home_id' => 'integer',
             'emergency_type_id' => 'integer',
             'status_id' => 'integer',
+            'total_amount' => 'decimal:2',
             'requested_at' => 'datetime:Y-m-d H:i:s',
             'dispatched_at' => 'datetime:Y-m-d H:i:s',
             'resolved_at' => 'datetime:Y-m-d H:i:s',
@@ -157,5 +161,31 @@ class EmergencyRequest extends Model
     public function adminActor(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(\App\Modules\Identity\Models\Admin::class, 'admin_handled_by');
+    }
+
+    /** عمليات الدفع الخاصة ببلاغ الطوارئ. */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class, 'emergency_request_id');
+    }
+
+    /** آخر عملية دفع ناجحة لبلاغ الطوارئ. */
+    public function latestPaidPayment(): ?Payment
+    {
+        return $this->payments
+            ->sortByDesc('id')
+            ->first(fn ($p) => $p->status?->code === PaymentStatusCode::Paid->value);
+    }
+
+    /** حالة دفع بلاغ الطوارئ: unpaid أو pending أو failed أو paid أو refunded. */
+    public function paymentState(): string
+    {
+        $codes = $this->payments->sortByDesc('id')->map(fn ($p) => $p->status?->code);
+
+        if ($codes->contains('paid')) {
+            return 'paid';
+        }
+
+        return $codes->first() ?? 'unpaid';
     }
 }

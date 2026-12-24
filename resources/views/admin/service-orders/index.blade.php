@@ -193,6 +193,18 @@
                             </select>
                         </div>
 
+                        <!-- 2.5 Payment Status Select -->
+                        <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+                            <label class="form-label small text-secondary fw-semibold mb-1">
+                                <i class="fa-solid fa-credit-card me-1 text-rounder-orange"></i>{{ __('Payment status') }}
+                            </label>
+                            <select name="payment_status" class="form-select form-select-sm" style="border-radius: 8px; min-height: 38px;">
+                                <option value="">{{ __('All payment statuses') }}</option>
+                                <option value="paid" {{ ($input['payment_status'] ?? '') === 'paid' ? 'selected' : '' }}>{{ __('Paid') }}</option>
+                                <option value="unpaid" {{ ($input['payment_status'] ?? '') === 'unpaid' ? 'selected' : '' }}>{{ __('Unpaid') }}</option>
+                            </select>
+                        </div>
+
                         <!-- 3. Provider Select -->
                         <div class="col-12 col-sm-6 col-md-4 col-xl-2">
                             <label class="form-label small text-secondary fw-semibold mb-1">
@@ -251,7 +263,7 @@
                                 <span>{{ __('Filter') }}</span>
                             </button>
 
-                            @if(!empty($input['q']) || !empty($input['booking_status_id']) || !empty($input['status_id']) || !empty($input['provider_id']) || !empty($input['resident_id']) || !empty($input['date_from']) || !empty($input['date_to']))
+                            @if(!empty($input['q']) || !empty($input['booking_status_id']) || !empty($input['status_id']) || !empty($input['payment_status']) || !empty($input['provider_id']) || !empty($input['resident_id']) || !empty($input['date_from']) || !empty($input['date_to']))
                                 <a href="{{ route('admin.service-orders.index') }}" class="btn btn-outline-secondary btn-sm fw-semibold d-inline-flex align-items-center gap-1 px-3 shadow-sm" style="min-height: 38px; border-radius: 8px;" title="{{ __('Reset filters') }}">
                                     <i class="fa-solid fa-rotate-left"></i>
                                     <span>{{ __('Reset') }}</span>
@@ -475,12 +487,28 @@
                                             @endif
                                         </td>
 
-                                        <!-- 6. Status -->
+                                        <!-- 6. Status & Payment -->
+                                        @php
+                                            $isPaid = $order->paymentState() === 'paid';
+                                        @endphp
                                         <td class="py-3">
-                                            <span class="badge rounded-pill d-inline-flex align-items-center gap-1.5" style="background: {{ $statusColor['bg'] }}; color: {{ $statusColor['color'] }}; border: 1px solid {{ $statusColor['border'] }}; font-size: 0.78rem; font-weight: 600; padding: 0.35rem 0.75rem;">
-                                                <span style="width: 6px; height: 6px; border-radius: 50%; background: {{ $statusColor['dot'] }};"></span>
-                                                {{ $order->status_name }}
-                                            </span>
+                                            <div class="d-flex flex-column align-items-start gap-1">
+                                                <span class="badge rounded-pill d-inline-flex align-items-center gap-1.5" style="background: {{ $statusColor['bg'] }}; color: {{ $statusColor['color'] }}; border: 1px solid {{ $statusColor['border'] }}; font-size: 0.78rem; font-weight: 600; padding: 0.35rem 0.75rem;">
+                                                    <span style="width: 6px; height: 6px; border-radius: 50%; background: {{ $statusColor['dot'] }};"></span>
+                                                    {{ $order->status_name }}
+                                                </span>
+                                                @if($isPaid)
+                                                    <span class="badge rounded-pill d-inline-flex align-items-center gap-1" style="background: #eef8f4; color: #0e6c51; border: 1px solid #bde4d5; font-size: 0.72rem; font-weight: 600; padding: 0.28rem 0.65rem;">
+                                                        <i class="fa-solid fa-circle-check"></i>
+                                                        {{ __('Paid') }}
+                                                    </span>
+                                                @else
+                                                    <span class="badge rounded-pill d-inline-flex align-items-center gap-1" style="background: #f4f7f6; color: #64748b; border: 1px solid #d5e0dc; font-size: 0.72rem; font-weight: 600; padding: 0.28rem 0.65rem;">
+                                                        <i class="fa-regular fa-clock"></i>
+                                                        {{ __('Unpaid') }}
+                                                    </span>
+                                                @endif
+                                            </div>
                                         </td>
 
                                         <!-- 7. Actions -->
@@ -585,6 +613,17 @@
                                     <span style="width: 6px; height: 6px; border-radius: 50%; background: {{ $statusColor['dot'] }};"></span>
                                     {{ $order->status_name }}
                                 </span>
+                                @if($order->paymentState() === 'paid')
+                                    <span class="badge rounded-pill d-inline-flex align-items-center gap-1" style="background: #eef8f4; color: #0e6c51; border: 1px solid #bde4d5; font-size: 0.75rem; font-weight: 600; padding: 0.32rem 0.7rem;">
+                                        <i class="fa-solid fa-circle-check"></i>
+                                        {{ __('Paid') }}
+                                    </span>
+                                @else
+                                    <span class="badge rounded-pill d-inline-flex align-items-center gap-1" style="background: #f4f7f6; color: #64748b; border: 1px solid #d5e0dc; font-size: 0.75rem; font-weight: 600; padding: 0.32rem 0.7rem;">
+                                        <i class="fa-regular fa-clock"></i>
+                                        {{ __('Unpaid') }}
+                                    </span>
+                                @endif
                             </div>
                             <div class="d-flex align-items-center gap-2">
                                 @adminCan('admin.service-orders.update','PUT')

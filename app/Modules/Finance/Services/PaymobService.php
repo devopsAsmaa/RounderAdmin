@@ -20,7 +20,50 @@ class PaymobService
     /** الطرق المفعلة (اللي ليها Integration ID). */
     public function methods(): array
     {
-        return array_values(array_filter(config('paymob.methods'), fn ($m) => $m['id'] > 0));
+        $methods = config('paymob.methods');
+        if (is_array($methods) && $methods !== []) {
+            return array_values(array_map(function ($m) {
+                $id = (int) $m['id'];
+                $image = $m['image_url'] ?? $m['image'] ?? config("paymob.method_images.{$id}") ?? config('paymob.default_method_image');
+
+                return array_merge($m, [
+                    'id' => $id,
+                    'image_url' => $this->resolveImageUrl($image),
+                ]);
+            }, array_filter($methods, fn ($m) => (int) ($m['id'] ?? 0) > 0)));
+        }
+
+        $ids = array_values(array_filter(
+            (array) config('paymob.integration_ids', []),
+            fn ($id) => (int) $id > 0
+        ));
+
+        return array_map(function ($id) {
+            $id = (int) $id;
+            $image = config("paymob.method_images.{$id}") ?? config('paymob.default_method_image');
+
+            return [
+                'id' => $id,
+                'code' => 'paymob_' . $id,
+                'name_ar' => 'الدفع الإلكتروني',
+                'name_en' => 'Online Payment',
+                'image_url' => $this->resolveImageUrl($image),
+            ];
+        }, $ids);
+    }
+
+    private function resolveImageUrl(?string $image): ?string
+    {
+        $image = trim((string) $image);
+        if ($image === '') {
+            return null;
+        }
+
+        if (str_starts_with($image, 'http://') || str_starts_with($image, 'https://')) {
+            return $image;
+        }
+
+        return asset(ltrim($image, '/'));
     }
 
     /** @return array{order_id: string, payment_url: string} */

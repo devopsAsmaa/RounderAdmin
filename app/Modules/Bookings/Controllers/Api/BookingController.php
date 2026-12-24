@@ -85,4 +85,28 @@ class BookingController extends Controller
     {
         return response()->json($this->service->statuses(), 200);
     }
+
+    /** عرض جميع طلبات العمل الإضافي للعميل. */
+    public function allAdditionalWorks(\Illuminate\Http\Request $request): \Illuminate\Http\JsonResponse
+    {
+        return response()->json($this->service->additionalWorks(null, $request->only(['status_code', 'booking_id']), $request->user()), 200);
+    }
+
+    /** عرض طلبات العمل الإضافي لطلب محدد للعميل. */
+    public function additionalWorks(int $bookingId, \Illuminate\Http\Request $request): \Illuminate\Http\JsonResponse
+    {
+        return response()->json($this->service->additionalWorks($bookingId, $request->only(['status_code']), $request->user()), 200);
+    }
+
+    /** موافقة العميل على طلب العمل الإضافي وإضافة تكلفته لإجمالي الطلب. */
+    public function approveAdditionalWork(int $bookingId, int $workId, \Illuminate\Http\Request $request): \Illuminate\Http\JsonResponse
+    {
+        return response()->json($this->service->approveAdditionalWork($bookingId, $workId, $request->user()), 200);
+    }
+
+    /** رفض العميل لطلب العمل الإضافي. */
+    public function rejectAdditionalWork(int $bookingId, int $workId, \Illuminate\Http\Request $request): \Illuminate\Http\JsonResponse
+    {
+        return response()->json($this->service->rejectAdditionalWork($bookingId, $workId, $request->user()), 200);
+    }
 }

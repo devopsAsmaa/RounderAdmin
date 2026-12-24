@@ -20,6 +20,7 @@ class AdminServiceOrderAdminIndexRequest extends AdminRequest
             'resident_home_id' => ['nullable', 'integer'],
             'status_id' => ['nullable', 'integer'],
             'booking_status_id' => ['nullable', 'integer'],
+            'payment_status' => ['nullable', Rule::in(['v', 'unpaid'])],
             'provider_id' => ['nullable', 'string', 'max:50'],
             'resident_id' => ['nullable', 'integer'],
             'date_from' => ['nullable', 'date'],

@@ -12,4 +12,14 @@ return [
         'intval',
         explode(',', (string) env('PAYMOB_INTEGRATION_IDS', ''))
     ))),
+
+    // الصورة الافتراضية لطريقة الدفع 
+    'default_method_image' => env('PAYMOB_DEFAULT_METHOD_IMAGE', 'assets/images/payments/paymob.png'),
+
+    // صور مخصصة لكل Integration ID 
+    'method_images' => [
+        9059 => 'assets/images/payments/paymob.png',
+    ],
+
+
 ];

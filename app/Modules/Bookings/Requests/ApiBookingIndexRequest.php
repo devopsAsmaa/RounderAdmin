@@ -20,6 +20,7 @@ class ApiBookingIndexRequest extends ResidentRequest
             'resident_home_id' => ['nullable', 'integer'],
             'status_id' => ['nullable', 'integer'],
             'status_code' => ['nullable', 'string'],
+            'payment_status' => ['nullable', Rule::in(['paid', 'unpaid'])],
             'per_page' => ['sometimes', 'integer', 'between:1,50'],
         ];
     }
