@@ -743,6 +743,7 @@
                                                 <th>{{ __('Description') }}</th>
                                                 <th>{{ __('Amount') }}</th>
                                                 <th>{{ __('Status') }}</th>
+                                                <th>{{ __('Payment status') }}</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -752,6 +753,17 @@
                                                     <td>{{ $work->description }}</td>
                                                     <td><strong class="text-primary">{{ number_format($work->amount, 2) }} SAR</strong></td>
                                                     <td><span class="pill py-0 px-2">{{ $work->status?->translations->firstWhere('locale', $locale)?->name ?? $work->status?->code }}</span></td>
+                                                    <td>
+                                                        @if($work->paymentState() === 'paid')
+                                                            <span class="badge rounded-pill" style="background: #eef8f4; color: #0e6c51; border: 1px solid #bde4d5;">
+                                                                <i class="fa-solid fa-circle-check me-1"></i>{{ __('Paid') }}
+                                                            </span>
+                                                        @else
+                                                            <span class="badge rounded-pill" style="background: #f4f7f6; color: #64748b; border: 1px solid #d5e0dc;">
+                                                                <i class="fa-regular fa-clock me-1"></i>{{ __('Unpaid') }}
+                                                            </span>
+                                                        @endif
+                                                    </td>
                                                 </tr>
                                             @endforeach
                                         </tbody>
@@ -796,11 +808,21 @@
                                     </select>
                                 </div>
 
+                                @php
+                                    $isBookingPaid = $booking->paymentState() === 'paid';
+                                @endphp
+                                @if(!$isBookingPaid)
+                                    <div class="alert alert-warning d-flex align-items-center gap-2 py-2 px-3 small mb-0" role="alert">
+                                        <i class="fa-solid fa-triangle-exclamation"></i>
+                                        <span>{{ __('Cannot assign a provider or technician to an unpaid order.') }}</span>
+                                    </div>
+                                @endif
+
                                 <div>
                                     <label class="form-label fw-semibold text-dark small mb-1">
                                         <i class="fa-solid fa-handshake text-primary me-1"></i>{{ __('Assigned provider') }}
                                     </label>
-                                    <select class="form-select form-select-sm provider-select" name="provider_profile_id">
+                                    <select class="form-select form-select-sm provider-select" name="provider_profile_id" @disabled(!$isBookingPaid)>
                                         <option value="">{{ __('Choose provider') }}</option>
                                         @foreach($providers as $provider)
                                             <option value="{{ $provider->id }}" @selected(($assignment?->provider_profile_id ?? $booking->service_provider_id) === $provider->id)>
@@ -814,7 +836,7 @@
                                     <label class="form-label fw-semibold text-dark small mb-1">
                                         <i class="fa-solid fa-user-gear text-primary me-1"></i>{{ __('Technician / Delegate') }}
                                     </label>
-                                    <select class="form-select form-select-sm technician-select" name="technician_id">
+                                    <select class="form-select form-select-sm technician-select" name="technician_id" @disabled(!$isBookingPaid)>
                                         <option value="">{{ __('No technician / Not assigned') }}</option>
                                         @foreach($technicians as $tech)
                                             <option value="{{ $tech->id }}" data-provider-id="{{ $tech->provider_profile_id }}" @selected((int)$booking->technician_id === (int)$tech->id)>
@@ -890,6 +912,38 @@
                                 <div class="d-flex justify-content-between">
                                     <span class="text-secondary">{{ __('Commission rate') }}:</span>
                                     <span>{{ $assignment->providerContract->service_commission_percent }}%</span>
+                                </div>
+                            @endif
+
+                            @php
+                                $paidOriginal = $booking->latestPaidOriginalPayment();
+                            @endphp
+                            <div class="d-flex justify-content-between align-items-center border-top pt-1 mt-1">
+                                <span class="text-secondary">{{ __('Payment status') }}:</span>
+                                @if($booking->paymentState() === 'paid')
+                                    <span class="badge rounded-pill" style="background: #eef8f4; color: #0e6c51; border: 1px solid #bde4d5;">
+                                        <i class="fa-solid fa-circle-check me-1"></i>{{ __('Paid') }}
+                                    </span>
+                                @else
+                                    <span class="badge rounded-pill" style="background: #f4f7f6; color: #64748b; border: 1px solid #d5e0dc;">
+                                        <i class="fa-regular fa-clock me-1"></i>{{ __('Unpaid') }}
+                                    </span>
+                                @endif
+                            </div>
+
+                            @if($paidOriginal?->payment_method || $paidOriginal?->is_installment)
+                                <div class="d-flex justify-content-between align-items-center border-top pt-1 mt-1">
+                                    <span class="text-secondary">{{ __('Payment method') }}:</span>
+                                    <span class="d-inline-flex align-items-center gap-1">
+                                        @if($paidOriginal?->payment_method)
+                                            <span class="fw-semibold text-dark">{{ $paidOriginal->payment_method }}</span>
+                                        @endif
+                                        @if($paidOriginal?->is_installment)
+                                            <span class="badge rounded-pill" style="background: #fff8ec; color: #b45309; border: 1px solid #fed7aa;">
+                                                {{ __('Installment') }}
+                                            </span>
+                                        @endif
+                                    </span>
                                 </div>
                             @endif
 

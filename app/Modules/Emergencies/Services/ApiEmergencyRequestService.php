@@ -8,6 +8,7 @@ use App\Modules\Emergencies\Enums\EmergencyStatusCode;
 use App\Modules\Emergencies\Models\EmergencyRequest;
 use App\Modules\Emergencies\Models\EmergencyRequestStatus;
 use App\Modules\Emergencies\Models\EmergencyRequestUpdate;
+use App\Modules\Emergencies\Models\EmergencySetting;
 use App\Modules\Properties\Models\ResidentHome;
 use Illuminate\Support\Str;
 
@@ -32,6 +33,7 @@ class ApiEmergencyRequestService
     {
         $locale = app()->getLocale();
         $page = EmergencyRequest::query()
+            ->with('payments.status')
             ->join('emergency_request_statuses', 'emergency_requests.status_id', '=', 'emergency_request_statuses.id')
             ->join('emergency_request_status_translations', function ($join) use ($locale) {
                 $join->on('emergency_request_statuses.id', '=', 'emergency_request_status_translations.emergency_request_status_id')
@@ -48,6 +50,7 @@ class ApiEmergencyRequestService
                 'emergency_requests.reference',
                 'emergency_requests.location_details',
                 'emergency_requests.description',
+                'emergency_requests.total_amount',
                 'emergency_requests.contact_phone',
                 'emergency_requests.requested_at',
                 'emergency_requests.dispatched_at',
@@ -57,6 +60,24 @@ class ApiEmergencyRequestService
                 'emergency_type_translations.name as type_name'
             )->orderByDesc('emergency_requests.requested_at')
             ->paginate(min(max((int) ($input['per_page'] ?? 15), 1), 50));
+
+        $page->through(function (EmergencyRequest $item) {
+            $paymentState = $item->paymentState();
+            $paidPayment = $item->latestPaidPayment();
+            $item->setAttribute('payment_status', $paymentState);
+            $item->setAttribute('is_paid', $paymentState === 'paid');
+            $item->setAttribute('payment_method', $paidPayment?->payment_method);
+            $item->setAttribute('is_installment', (bool) ($paidPayment?->is_installment ?? false));
+            $item->setAttribute(
+                'can_pay',
+                $paymentState !== 'paid'
+                    && $item->status_code !== EmergencyStatusCode::Cancelled->value
+                    && (float) $item->total_amount > 0
+            );
+            $item->makeHidden('payments');
+
+            return $item;
+        });
 
         return ['data' => $page];
     }
@@ -91,6 +112,7 @@ class ApiEmergencyRequestService
         
 
         $membership = ResidentHome::query()
+            ->with('home.city')
             ->where('id', $data['resident_home_id'])
             ->where('user_id', $actor->id)->first();
         DomainViolation::unless($membership, FailureReason::NotFound, 'Resident home not found.');
@@ -98,7 +120,9 @@ class ApiEmergencyRequestService
         $status = EmergencyRequestStatus::query()->where('code', EmergencyStatusCode::Received->value)->first();
         DomainViolation::unless($status, FailureReason::Configuration, 'Emergency request statuses have not been seeded.');
 
-        $id = DB::transaction(function () use ($data, $membership, $input, $actor, $status) {
+        $totalAmount = EmergencySetting::priceForRegion($membership->home?->city?->region_id);
+
+        $id = DB::transaction(function () use ($data, $membership, $input, $actor, $status, $totalAmount) {
             $emergency = EmergencyRequest::query()->create([
                 'resident_id' => $actor->id,
                 'resident_home_id' => $membership->id,
@@ -109,6 +133,7 @@ class ApiEmergencyRequestService
                 'contact_phone' => $data['contact_phone'],
                 'location_details' => $data['location_details'],
                 'description' => $data['description'],
+                'total_amount' => $totalAmount,
                 'requested_at' => now(),
                 'created_at' => now(),
                 'updated_at' => now(),

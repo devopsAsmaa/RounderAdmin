@@ -11,6 +11,10 @@ Route::prefix('v1/resident')->middleware(['auth:sanctum', 'resident'])->group(fu
     Route::post('/bookings/{bookingId}/cancel', [\App\Modules\Bookings\Controllers\Api\BookingController::class, 'cancel'])->middleware('throttle:10,1');
     Route::get('/bookings/{bookingId}/rating', [\App\Modules\Bookings\Controllers\Api\BookingRatingController::class, 'show'])->whereNumber('bookingId');
     Route::post('/bookings/{bookingId}/rating', [\App\Modules\Bookings\Controllers\Api\BookingRatingController::class, 'rateBooking'])->whereNumber('bookingId');
+    Route::get('/additional-work', [\App\Modules\Bookings\Controllers\Api\BookingController::class, 'allAdditionalWorks']);
+    Route::get('/bookings/{bookingId}/additional-work', [\App\Modules\Bookings\Controllers\Api\BookingController::class, 'additionalWorks'])->whereNumber('bookingId');
+    Route::post('/bookings/{bookingId}/additional-work/{workId}/approve', [\App\Modules\Bookings\Controllers\Api\BookingController::class, 'approveAdditionalWork'])->whereNumber(['bookingId', 'workId']);
+    Route::post('/bookings/{bookingId}/additional-work/{workId}/reject', [\App\Modules\Bookings\Controllers\Api\BookingController::class, 'rejectAdditionalWork'])->whereNumber(['bookingId', 'workId']);
     Route::get('/service-providers', [\App\Modules\Bookings\Controllers\Api\BookingController::class, 'providers']);
 });
 
@@ -30,4 +34,7 @@ Route::prefix('v1/technician')->middleware(['auth:sanctum', 'technician'])->grou
     Route::post('/orders/{bookingId}/complete', [\App\Modules\Bookings\Controllers\Api\TechnicianBookingController::class, 'confirmOrder'])->whereNumber('bookingId');
     Route::put('/orders/{bookingId}/status', [\App\Modules\Bookings\Controllers\Api\TechnicianBookingController::class, 'updateStatus'])->whereNumber('bookingId');
     Route::post('/orders/{bookingId}/status', [\App\Modules\Bookings\Controllers\Api\TechnicianBookingController::class, 'updateStatus'])->whereNumber('bookingId');
+    Route::get('/additional-work', [\App\Modules\Bookings\Controllers\Api\TechnicianBookingController::class, 'allAdditionalWorks']);
+    Route::get('/orders/{bookingId}/additional-work', [\App\Modules\Bookings\Controllers\Api\TechnicianBookingController::class, 'additionalWorks'])->whereNumber('bookingId');
+    Route::post('/orders/{bookingId}/additional-work', [\App\Modules\Bookings\Controllers\Api\TechnicianBookingController::class, 'requestAdditionalWork'])->whereNumber('bookingId');
 });

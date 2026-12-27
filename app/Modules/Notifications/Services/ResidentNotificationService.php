@@ -3,6 +3,7 @@
 namespace App\Modules\Notifications\Services;
 
 use App\Modules\Bookings\Models\Booking;
+use App\Modules\Bookings\Models\BookingAdditionalWork;
 use App\Modules\Emergencies\Models\EmergencyRequest;
 use App\Modules\Identity\Models\User;
 use App\Modules\Notifications\Models\NotificationType;
@@ -147,6 +148,47 @@ class ResidentNotificationService
             'notification_type_id' => $typeId,
             'reference_type' => 'emergency',
             'reference_id' => $emergency->id,
+            'title' => $title,
+            'body' => $body,
+            'read_at' => null,
+        ]);
+    }
+
+    /**
+     * إشعار العميل عند إضافة طلب عمل إضافي من المندوب بانتظار موافقته.
+     */
+    public function notifyAdditionalWorkRequested(Booking $booking, BookingAdditionalWork $work): ?ResidentNotification
+    {
+        if (!$booking->resident_id) {
+            return null;
+        }
+
+        $resident = User::query()->find($booking->resident_id);
+        if (!$resident) {
+            return null;
+        }
+
+        $typeId = $this->typeIdFor('booking_status_changed');
+        if (!$typeId) {
+            return null;
+        }
+
+        $locale = $this->resolveResidentLocale($resident);
+        $amountStr = number_format((float) $work->amount, 2);
+
+        if ($locale === 'en') {
+            $title = 'Additional work request';
+            $body = "The technician requested additional work for order #{$booking->id} ({$work->description}) for {$amountStr} SAR. Please approve or reject.";
+        } else {
+            $title = 'طلب عمل إضافي على طلبك';
+            $body = "أضاف الفني طلباً إضافياً للطلب #{$booking->id} ({$work->description}) بقيمة {$amountStr} ر.س. يرجى الموافقة أو الرفض.";
+        }
+
+        return ResidentNotification::query()->create([
+            'user_id' => $resident->id,
+            'notification_type_id' => $typeId,
+            'reference_type' => 'booking',
+            'reference_id' => $booking->id,
             'title' => $title,
             'body' => $body,
             'read_at' => null,

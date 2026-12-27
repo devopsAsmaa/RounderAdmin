@@ -21,6 +21,7 @@ class AdminEmergencyAdminIndexRequest extends AdminRequest
             'resident_home_id' => ['nullable', 'integer'],
             'emergency_type_id' => ['nullable', 'integer'],
             'status_id' => ['nullable', 'integer'],
+            'payment_status' => ['nullable', Rule::in(['paid', 'unpaid'])],
             'provider_id' => ['nullable', 'string', 'max:32', 'regex:/^(unassigned|\d+)$/'],
             'technician_id' => ['nullable', 'string', 'max:32', 'regex:/^(unassigned|\d+)$/'],
             'date_from' => ['nullable', 'date'],

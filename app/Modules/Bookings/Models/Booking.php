@@ -246,16 +246,46 @@ class Booking extends Model
         return $this->hasOne(BookingProviderAssignment::class, 'booking_id');
     }
 
-    /** حالة دفع الحجز: unpaid أو pending أو failed أو paid أو refunded. */
+    /** آخر عملية دفع ناجحة للطلب الأصلي (للحصول على وسيلة الدفع والتقسيط). */
+    public function latestPaidOriginalPayment(): ?\App\Modules\Finance\Models\Payment
+    {
+        return $this->payments
+            ->whereNull('booking_additional_work_id')
+            ->sortByDesc('id')
+            ->first(fn ($p) => $p->status?->code === \App\Modules\Finance\Enums\PaymentStatusCode::Paid->value);
+    }
+
+    /** حالة دفع الحجز الأصلي : unpaid أو pending أو failed أو paid أو refunded. */
     public function paymentState(): string
     {
-        $codes = $this->payments->sortByDesc('id')->map(fn ($p) => $p->status->code);
+        $codes = $this->payments
+            ->whereNull('booking_additional_work_id')
+            ->sortByDesc('id')
+            ->map(fn ($p) => $p->status?->code);
 
-        // أي دفعة ناجحة تعني مدفوع، حتى لو بعدها محاولة لم تكتمل.
+        // أي دفعة ناجحة للطلب الأصلي تعني مدفوع
         if ($codes->contains('paid')) {
             return 'paid';
         }
 
         return $codes->first() ?? 'unpaid';
+    }
+
+    /** فلترة الحجوزات حسب حالة الدفع للطلب الأصلي (paid أو unpaid). */
+    public function scopeFilterPaymentStatus(\Illuminate\Database\Eloquent\Builder $query, ?string $paymentStatus): \Illuminate\Database\Eloquent\Builder
+    {
+        if ($paymentStatus === 'paid') {
+            return $query->whereHas('payments', fn ($q) => $q
+                ->whereNull('booking_additional_work_id')
+                ->whereHas('status', fn ($sq) => $sq->where('code', \App\Modules\Finance\Enums\PaymentStatusCode::Paid->value)));
+        }
+
+        if ($paymentStatus === 'unpaid') {
+            return $query->whereDoesntHave('payments', fn ($q) => $q
+                ->whereNull('booking_additional_work_id')
+                ->whereHas('status', fn ($sq) => $sq->where('code', \App\Modules\Finance\Enums\PaymentStatusCode::Paid->value)));
+        }
+
+        return $query;
     }
 }

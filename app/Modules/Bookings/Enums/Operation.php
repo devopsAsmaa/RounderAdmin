@@ -5,6 +5,7 @@ enum Operation: string
 {
     case ApiBookingStore = 'ApiBookingService.store';
     case ApiBookingCancel = 'ApiBookingService.cancel';
+    case ApiBookingAdditionalWorkDecision = 'ApiBookingService.decideAdditionalWork';
     case AdminOrderAdminServiceUpdate = 'AdminServiceOrderAdminService.update';
     case ApiBookingRatingRateBooking = 'ApiBookingRatingService.rateBooking';
     case AdminOrderCreationStoreService = 'AdminOrderCreationService.storeService';

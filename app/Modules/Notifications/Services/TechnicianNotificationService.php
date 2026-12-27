@@ -5,6 +5,7 @@ namespace App\Modules\Notifications\Services;
 use App\Core\Enums\FailureReason;
 use App\Core\Exceptions\DomainViolation;
 use App\Modules\Bookings\Models\Booking;
+use App\Modules\Bookings\Models\BookingAdditionalWork;
 use App\Modules\Identity\Models\User;
 use App\Modules\Notifications\Enums\Operation;
 use App\Modules\Notifications\Events\NotificationsChanged;
@@ -328,6 +329,51 @@ class TechnicianNotificationService
             $actor && (bool) $actor->is_technician,
             FailureReason::Forbidden,
             __('Technician profile not found.')
+        );
+    }
+
+    /**
+     * إشعار الفني بقرار العميل (موافقة أو رفض) على طلب العمل الإضافي.
+     */
+    public function notifyAdditionalWorkDecision(Booking $booking, BookingAdditionalWork $work, bool $approved): ?TechnicianNotification
+    {
+        $technicianId = (int) ($booking->technician_id ?: $work->provider_id);
+        if ($technicianId <= 0) {
+            return null;
+        }
+
+        $technician = User::query()->find($technicianId);
+        if (!$technician || !(bool) $technician->is_technician) {
+            return null;
+        }
+
+        $locale = in_array($technician->locale, ['ar', 'en'], true) ? $technician->locale : 'ar';
+        $amountStr = number_format((float) $work->amount, 2);
+
+        if ($locale === 'ar') {
+            $title = $approved ? 'تمت الموافقة على الطلب الإضافي' : 'تم رفض الطلب الإضافي';
+            $body = $approved
+                ? "وافق العميل على الطلب الإضافي ({$work->reference}) للطلب #{$booking->id} بقيمة {$amountStr} ر.س، ويمكنك تنفيذه الآن."
+                : "رفض العميل الطلب الإضافي ({$work->reference}) للطلب #{$booking->id}.";
+        } else {
+            $title = $approved ? 'Additional work approved' : 'Additional work rejected';
+            $body = $approved
+                ? "The customer approved additional work ({$work->reference}) for order #{$booking->id} ({$amountStr} SAR). You may proceed."
+                : "The customer rejected additional work ({$work->reference}) for order #{$booking->id}.";
+        }
+
+        return $this->notify(
+            $technicianId,
+            $approved ? 'additional_work_approved' : 'additional_work_rejected',
+            'booking',
+            (int) $booking->id,
+            $title,
+            $body,
+            [
+                'booking_id' => (string) $booking->id,
+                'additional_work_id' => (string) $work->id,
+                'approved' => $approved ? '1' : '0',
+            ]
         );
     }
 }

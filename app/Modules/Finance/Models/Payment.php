@@ -3,7 +3,9 @@
 namespace App\Modules\Finance\Models;
 
 use App\Modules\Bookings\Models\Booking;
+use App\Modules\Bookings\Models\BookingAdditionalWork;
 use App\Modules\Catalog\Models\ResidentSubscription;
+use App\Modules\Emergencies\Models\EmergencyRequest;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,9 +19,14 @@ class Payment extends Model
     /** الحقول المسموح حفظها؛ يجب تمرير البيانات المتحقق منها فقط من طبقة الطلب. */
     protected $fillable = [
         'booking_id',
+        'booking_additional_work_id',
+        'emergency_request_id',
         'payment_status_id',
         'amount',
         'reference',
+        'payment_method',
+        'payment_method_id',
+        'is_installment',
     ];
 
     /**
@@ -30,8 +37,12 @@ class Payment extends Model
     {
         return [
             'booking_id' => 'integer',
+            'booking_additional_work_id' => 'integer',
+            'emergency_request_id' => 'integer',
             'payment_status_id' => 'integer',
             'amount' => 'decimal:2',
+            'payment_method_id' => 'integer',
+            'is_installment' => 'boolean',
         ];
     }
 
@@ -42,6 +53,18 @@ class Payment extends Model
     public function booking(): BelongsTo
     {
         return $this->belongsTo(Booking::class, 'booking_id');
+    }
+
+    /** العمل الإضافي المرتبط بالدفع . */
+    public function additionalWork(): BelongsTo
+    {
+        return $this->belongsTo(BookingAdditionalWork::class, 'booking_additional_work_id');
+    }
+
+    /** بلاغ الطوارئ المرتبط بالدفع . */
+    public function emergencyRequest(): BelongsTo
+    {
+        return $this->belongsTo(EmergencyRequest::class, 'emergency_request_id');
     }
 
     /**

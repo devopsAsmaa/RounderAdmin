@@ -51,6 +51,7 @@
         $hasActiveFilters = !empty($input['q'])
             || !empty($input['emergency_type_id'])
             || !empty($input['status_id'])
+            || ($input['payment_status'] ?? 'paid') !== 'paid'
             || !empty($input['provider_id'])
             || !empty($input['technician_id'])
             || !empty($input['date_from'])
@@ -59,7 +60,7 @@
     <div class="panel p-3 p-lg-4 shadow-sm mb-4">
         <form method="get" action="{{ route('admin.emergencies.index') }}" id="emergenciesFilterForm">
             <div class="row g-2 align-items-end">
-                <div class="col-12 col-md-4 col-xl-3">
+                <div class="col-12 col-md-6 col-xl-4">
                     <label class="form-label small text-secondary fw-semibold mb-1">
                         <i class="fa-solid fa-magnifying-glass me-1 text-rounder-orange"></i>{{ __('Quick search') }}
                     </label>
@@ -67,7 +68,7 @@
                            placeholder="{{ __('Reference, customer, phone, home, location...') }}" style="border-radius: 8px; min-height: 36px;">
                 </div>
 
-                <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+                <div class="col-12 col-sm-6 col-md-3 col-xl-2">
                     <label class="form-label small text-secondary fw-semibold mb-1">
                         <i class="fa-solid fa-bolt me-1 text-danger"></i>{{ __('Emergency type') }}
                     </label>
@@ -81,7 +82,7 @@
                     </select>
                 </div>
 
-                <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+                <div class="col-12 col-sm-6 col-md-3 col-xl-2">
                     <label class="form-label small text-secondary fw-semibold mb-1">
                         <i class="fa-solid fa-traffic-light me-1 text-rounder-orange"></i>{{ __('Status') }}
                     </label>
@@ -92,6 +93,16 @@
                                 {{ $st->name }}
                             </option>
                         @endforeach
+                    </select>
+                </div>
+
+                <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+                    <label class="form-label small text-secondary fw-semibold mb-1">
+                        <i class="fa-solid fa-credit-card me-1 text-rounder-orange"></i>{{ __('Payment status') }}
+                    </label>
+                    <select name="payment_status" class="form-select form-select-sm" style="border-radius: 8px; min-height: 36px;">
+                        <option value="paid" @selected(($input['payment_status'] ?? 'paid') === 'paid')>{{ __('Paid') }}</option>
+                        <option value="unpaid" @selected(($input['payment_status'] ?? 'paid') === 'unpaid')>{{ __('Unpaid') }}</option>
                     </select>
                 </div>
 
@@ -112,7 +123,7 @@
                     </select>
                 </div>
 
-                <div class="col-12 col-sm-6 col-md-4 col-xl-3">
+                <div class="col-12 col-sm-6 col-md-4 col-xl-4">
                     <label class="form-label small text-secondary fw-semibold mb-1">
                         <i class="fa-solid fa-user-gear me-1 text-rounder-orange"></i>{{ __('Technician / Delegate') }}
                     </label>
@@ -145,7 +156,7 @@
                            class="form-control form-control-sm" style="border-radius: 8px; min-height: 36px;">
                 </div>
 
-                <div class="col-12 col-md-6 col-xl-8 d-flex flex-wrap align-items-center justify-content-md-end gap-2 mt-2 mt-md-0">
+                <div class="col-12 col-md-6 col-xl-4 d-flex flex-wrap align-items-center justify-content-md-end gap-2 mt-2 mt-md-0">
                     <button type="submit" class="btn btn-brand btn-sm px-3 fw-semibold d-inline-flex align-items-center gap-1" style="border-radius: 8px; min-height: 36px;">
                         <i class="fa-solid fa-filter"></i>
                         <span>{{ __('Filter') }}</span>
@@ -178,6 +189,7 @@
                 <tbody>
                     @forelse($requests as $item)
                         @php
+                            $isPaid = $item->paymentState() === 'paid';
                             $statusStyle = match($item->status_code) {
                                 'resolved' => ['bg' => 'bg-success-subtle text-success border border-success-subtle', 'icon' => 'fa-circle-check'],
                                 'in_progress', 'dispatched', 'on_the_way' => ['bg' => 'bg-info-subtle text-info-emphasis border border-info-subtle', 'icon' => 'fa-truck-fast'],
@@ -229,6 +241,21 @@
                                 <span class="badge {{ $statusStyle['bg'] }} px-2 py-1 rounded-pill mb-1">
                                     <i class="fa-solid {{ $statusStyle['icon'] }} me-1"></i>{{ $item->status_name }}
                                 </span>
+                                @if($isPaid)
+                                    <div class="mt-1">
+                                        <span class="badge rounded-pill d-inline-flex align-items-center gap-1" style="background: #eef8f4; color: #0e6c51; border: 1px solid #bde4d5; font-size: 0.72rem; font-weight: 600; padding: 0.28rem 0.65rem;">
+                                            <i class="fa-solid fa-circle-check"></i>
+                                            {{ __('Paid') }}
+                                        </span>
+                                    </div>
+                                @else
+                                    <div class="mt-1">
+                                        <span class="badge rounded-pill d-inline-flex align-items-center gap-1" style="background: #f4f7f6; color: #64748b; border: 1px solid #d5e0dc; font-size: 0.72rem; font-weight: 600; padding: 0.28rem 0.65rem;">
+                                            <i class="fa-regular fa-clock"></i>
+                                            {{ __('Unpaid') }}
+                                        </span>
+                                    </div>
+                                @endif
                                 @if($item->provider_name)
                                     <div class="small text-secondary fw-semibold mt-1">
                                         <i class="fa-solid fa-user-tie text-muted me-1"></i>
@@ -248,9 +275,15 @@
                                     <form method="post" action="{{ route('admin.emergencies.update', $item->id) }}" id="dispatch-form-{{ $item->id }}" class="d-grid gap-2">
                                         @csrf
                                         @method('PUT')
+                                        @if(!$isPaid)
+                                            <div class="alert alert-warning d-flex align-items-center gap-1 py-1 px-2 mb-0" style="font-size: 0.75rem;" role="alert">
+                                                <i class="fa-solid fa-triangle-exclamation"></i>
+                                                <span>{{ __('Cannot assign a provider or technician to an unpaid order.') }}</span>
+                                            </div>
+                                        @endif
                                         <div class="row g-1">
                                             <div class="col-12 col-sm-6">
-                                                <select class="form-select form-select-sm provider-select" name="provider_profile_id" style="border-radius: 8px;">
+                                                <select class="form-select form-select-sm provider-select" name="provider_profile_id" @disabled(!$isPaid) style="border-radius: 8px;">
                                                     <option value="">{{ __('Choose provider') }}</option>
                                                     @foreach($providers as $provider)
                                                         <option value="{{ $provider->id }}" @selected((int)($item->provider_profile_id ?? 0) === (int)$provider->id || $item->provider_name === $provider->company_name)>
@@ -260,7 +293,7 @@
                                                 </select>
                                             </div>
                                             <div class="col-12 col-sm-6">
-                                                <select class="form-select form-select-sm technician-select" name="technician_id" style="border-radius: 8px;">
+                                                <select class="form-select form-select-sm technician-select" name="technician_id" @disabled(!$isPaid) style="border-radius: 8px;">
                                                     <option value="">{{ __('Technician / Delegate') }} ({{ __('Not assigned') }})</option>
                                                     @foreach($technicians as $tech)
                                                         <option value="{{ $tech->id }}" data-provider-id="{{ $tech->provider_profile_id }}" @selected((int)($item->technician_id ?? 0) === (int)$tech->id)>
