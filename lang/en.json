@@ -1248,5 +1248,6 @@
     "Additional work approved. You can pay for it separately.": "Additional work approved. You can pay for it separately.",
     "Additional work rejected.": "Additional work rejected.",
     "Payment method": "Payment method",
-    "Installment": "Installment"
+    "Installment": "Installment",
+    "Cannot assign a provider or technician to an unpaid order.": "Cannot assign a provider or technician to an unpaid order."
 }

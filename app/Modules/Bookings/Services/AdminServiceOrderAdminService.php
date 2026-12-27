@@ -94,8 +94,9 @@ class AdminServiceOrderAdminService
             $query->where('bookings.booking_status_id', (int) $statusId);
         }
 
-        // فلترة حالة الدفع (مدفوع / غير مدفوع)
-        $query->filterPaymentStatus($input['payment_status'] ?? null);
+        // فلترة حالة الدفع (مدفوع افتراضياً / غير مدفوع عبر الفلتر)
+        $paymentStatus = !empty($input['payment_status']) ? $input['payment_status'] : 'paid';
+        $query->filterPaymentStatus($paymentStatus);
 
         // فلترة مزود الخدمة
         if (!empty($input['provider_id'])) {
@@ -406,6 +407,16 @@ class AdminServiceOrderAdminService
             }
         }
         $contract = null;
+
+        $booking->loadMissing('payments.status');
+        $isPaid = $booking->paymentState() === 'paid';
+        $assigningNewProvider = !empty($data['provider_profile_id']) && (int) $data['provider_profile_id'] !== (int) ($assignment?->provider_profile_id ?? 0);
+        $assigningNewTechnician = $hasTechnician && $technicianId !== null && (int) $technicianId !== (int) ($previousTechnicianId ?? 0);
+        if (!$isPaid && ($assigningNewProvider || $assigningNewTechnician)) {
+            throw ValidationException::withMessages([
+                'payment_status' => __('Cannot assign a provider or technician to an unpaid order.'),
+            ]);
+        }
 
         if ($providerId) {
             DomainViolation::unless(ProviderProfile::query()->where('id', $providerId)->where('is_approved', true)->exists(), FailureReason::InvalidInput, __('Choose an approved provider.'));

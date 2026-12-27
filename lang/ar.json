@@ -1403,5 +1403,6 @@
     "Additional work approved. You can pay for it separately.": "تمت الموافقة على العمل الإضافي. يمكنك دفعه بشكل مستقل.",
     "Additional work rejected.": "تم رفض طلب العمل الإضافي.",
     "Payment method": "وسيلة الدفع",
-    "Installment": "تقسيط"
+    "Installment": "تقسيط",
+    "Cannot assign a provider or technician to an unpaid order.": "لا يمكن تعيين مزود خدمة أو مندوب لطلب غير مدفوع."
 }

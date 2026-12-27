@@ -1035,6 +1035,14 @@ class ProviderPortalService
 
         DB::transaction(function () use ($orders, $profile, $actor, $targetStatus, $hasTechnician, $techId, $note, $input) {
             foreach ($orders as $booking) {
+                if ($hasTechnician && $techId !== null) {
+                    $booking->loadMissing('payments.status');
+                    if ($booking->paymentState() !== 'paid') {
+                        throw ValidationException::withMessages([
+                            'technician_id' => __('Cannot assign a provider or technician to an unpaid order.'),
+                        ]);
+                    }
+                }
                 if ($hasTechnician) {
                     $previousTechId = $booking->technician_id ? (int) $booking->technician_id : null;
                     if ($techId === null) {
@@ -1397,6 +1405,12 @@ class ProviderPortalService
                 ]);
             }
             if ($technicianId !== null) {
+                $booking->loadMissing('payments.status');
+                if ($booking->paymentState() !== 'paid') {
+                    throw ValidationException::withMessages([
+                        'technician_id' => __('Cannot assign a provider or technician to an unpaid order.'),
+                    ]);
+                }
                 $eligible = $this->eligibleTechnicians($profile, $booking->service_id, $booking->sub_service_id)
                     ->whereKey($technicianId)->exists();
                 if (!$eligible) {

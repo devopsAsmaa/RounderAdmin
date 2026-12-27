@@ -34,14 +34,14 @@ class AdminDashboardService
         $stats = [
             'residents' => User::whereHas('role', fn ($query) => $query->where('code', RoleCode::Resident->value))->count(),
             'providers' => ProviderProfile::where('is_approved', true)->count(),
-            'bookings' => Booking::count(),
-            'pending_bookings' => Booking::whereHas('status', fn ($query) => $query->where('code', BookingStatusCode::Pending->value))->count(),
+            'bookings' => Booking::query()->filterPaymentStatus('paid')->count(),
+            'pending_bookings' => Booking::query()->filterPaymentStatus('paid')->whereHas('status', fn ($query) => $query->where('code', BookingStatusCode::Pending->value))->count(),
             'revenue' => Payment::whereHas('status', fn ($query) => $query->where('code', \App\Modules\Finance\Enums\PaymentStatusCode::Paid->value))->sum('amount'),
             'linked_homes' => ResidentHome::query()->distinct('home_id')->count('home_id'),
             'open_reports' => FacilityReport::query()->whereNull('resolved_at')->count(),
             'community_posts' => CommunityPost::query()->where('is_hidden', false)->count(),
             'active_initiatives' => Initiative::query()->where('is_published', true)->where('ends_at', '>=', now())->count(),
-            'pending_emergencies' => EmergencyRequest::query()
+            'pending_emergencies' => EmergencyRequest::query()->filterPaymentStatus('paid')
                 ->whereHas('status', fn ($query) => $query->whereNotIn('code', [\App\Modules\Emergencies\Enums\EmergencyStatusCode::Resolved->value, \App\Modules\Emergencies\Enums\EmergencyStatusCode::Cancelled->value]))->count(),
             'active_subscriptions' => ResidentSubscription::query()
                 ->whereHas('status', fn ($query) => $query->where('code', \App\Modules\Catalog\Enums\SubscriptionStatusCode::Active->value))->where('resident_subscriptions.ends_at', '>', now())->count(),
@@ -57,7 +57,7 @@ class AdminDashboardService
             'available_packages'=>'packages','commission_total'=>'providers'] as $key=>$section) {
             if (!$access->allows($actor,$section.'.view')) unset($stats[$key]);
         }
-        $recent = $access->allows($actor,'orders.view') ? Booking::with(['resident', 'service.translations', 'status.translations'])->latest()->limit(8)->get() : collect();
+        $recent = $access->allows($actor,'orders.view') ? Booking::with(['resident', 'service.translations', 'status.translations'])->filterPaymentStatus('paid')->latest()->limit(8)->get() : collect();
         return compact('stats', 'recent');
     }
 }

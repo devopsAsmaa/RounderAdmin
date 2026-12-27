@@ -188,4 +188,20 @@ class EmergencyRequest extends Model
 
         return $codes->first() ?? 'unpaid';
     }
+
+    /** فلترة طلبات الطوارئ حسب حالة الدفع (paid أو unpaid). */
+    public function scopeFilterPaymentStatus(\Illuminate\Database\Eloquent\Builder $query, ?string $paymentStatus): \Illuminate\Database\Eloquent\Builder
+    {
+        if ($paymentStatus === 'paid') {
+            return $query->whereHas('payments', fn ($q) => $q
+                ->whereHas('status', fn ($sq) => $sq->where('code', PaymentStatusCode::Paid->value)));
+        }
+
+        if ($paymentStatus === 'unpaid') {
+            return $query->whereDoesntHave('payments', fn ($q) => $q
+                ->whereHas('status', fn ($sq) => $sq->where('code', PaymentStatusCode::Paid->value)));
+        }
+
+        return $query;
+    }
 }

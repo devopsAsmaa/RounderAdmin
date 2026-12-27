@@ -112,6 +112,7 @@ class AdminEmergencyAdminService
             ['title' => 'تفاصيل الموقع', 'width' => 30, 'align' => 'right'],
             ['title' => 'الوصف', 'width' => 32, 'align' => 'right'],
             ['title' => 'الحالة', 'width' => 20, 'align' => 'center'],
+            ['title' => 'حالة الدفع', 'width' => 16, 'align' => 'center'],
             ['title' => 'مزود الخدمة', 'width' => 28, 'align' => 'right'],
             ['title' => 'الفني / المندوب', 'width' => 22, 'align' => 'right'],
             ['title' => 'تاريخ ووقت الطلب', 'width' => 22, 'align' => 'center'],
@@ -132,6 +133,7 @@ class AdminEmergencyAdminService
                 $item->location_details ?: '—',
                 $item->description ?: '',
                 $item->status_name ?: '—',
+                $item->paymentState() === 'paid' ? 'مدفوع' : 'غير مدفوع',
                 $item->provider_name ?: 'غير معيّن',
                 $item->technician_name ?: '—',
                 $requestedAt,
@@ -141,6 +143,7 @@ class AdminEmergencyAdminService
         $totalRow = [
             'الإجمالي',
             'عدد الطلبات: ' . $requests->count(),
+            '',
             '',
             '',
             '',
@@ -174,6 +177,7 @@ class AdminEmergencyAdminService
     private function buildIndexQuery(array $input, string $locale): Builder
     {
         $query = EmergencyRequest::query()
+            ->with(['payments.status'])
             ->leftJoin('users', 'emergency_requests.resident_id', '=', 'users.id')
             ->leftJoin('homes', 'emergency_requests.home_id', '=', 'homes.id')
             ->leftJoin('emergency_types', 'emergency_requests.emergency_type_id', '=', 'emergency_types.id')
@@ -229,6 +233,10 @@ class AdminEmergencyAdminService
         if (!empty($input['status_id'])) {
             $query->where('emergency_requests.status_id', (int) $input['status_id']);
         }
+
+        // فلترة حالة الدفع (مدفوع افتراضياً / غير مدفوع عبر الفلتر)
+        $paymentStatus = !empty($input['payment_status']) ? $input['payment_status'] : 'paid';
+        $query->filterPaymentStatus($paymentStatus);
 
         if (!empty($input['provider_id'])) {
             if ($input['provider_id'] === 'unassigned') {
@@ -311,6 +319,16 @@ class AdminEmergencyAdminService
             } else {
                 $technicianId = null;
             }
+        }
+
+        $emergency->loadMissing('payments.status');
+        $isPaid = $emergency->paymentState() === 'paid';
+        $assigningNewProvider = !empty($data['provider_profile_id']) && (int) $data['provider_profile_id'] !== (int) ($assignment?->provider_profile_id ?? 0);
+        $assigningNewTechnician = $hasTechnician && $technicianId !== null && (int) $technicianId !== (int) ($emergency->handled_by ?? 0);
+        if (!$isPaid && ($assigningNewProvider || $assigningNewTechnician)) {
+            throw ValidationException::withMessages([
+                'payment_status' => __('Cannot assign a provider or technician to an unpaid order.'),
+            ]);
         }
 
         if ($providerId) {

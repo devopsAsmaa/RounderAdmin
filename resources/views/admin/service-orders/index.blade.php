@@ -199,9 +199,8 @@
                                 <i class="fa-solid fa-credit-card me-1 text-rounder-orange"></i>{{ __('Payment status') }}
                             </label>
                             <select name="payment_status" class="form-select form-select-sm" style="border-radius: 8px; min-height: 38px;">
-                                <option value="">{{ __('All payment statuses') }}</option>
-                                <option value="paid" {{ ($input['payment_status'] ?? '') === 'paid' ? 'selected' : '' }}>{{ __('Paid') }}</option>
-                                <option value="unpaid" {{ ($input['payment_status'] ?? '') === 'unpaid' ? 'selected' : '' }}>{{ __('Unpaid') }}</option>
+                                <option value="paid" {{ ($input['payment_status'] ?? 'paid') === 'paid' ? 'selected' : '' }}>{{ __('Paid') }}</option>
+                                <option value="unpaid" {{ ($input['payment_status'] ?? 'paid') === 'unpaid' ? 'selected' : '' }}>{{ __('Unpaid') }}</option>
                             </select>
                         </div>
 
@@ -263,7 +262,7 @@
                                 <span>{{ __('Filter') }}</span>
                             </button>
 
-                            @if(!empty($input['q']) || !empty($input['booking_status_id']) || !empty($input['status_id']) || !empty($input['payment_status']) || !empty($input['provider_id']) || !empty($input['resident_id']) || !empty($input['date_from']) || !empty($input['date_to']))
+                            @if(!empty($input['q']) || !empty($input['booking_status_id']) || !empty($input['status_id']) || ($input['payment_status'] ?? 'paid') !== 'paid' || !empty($input['provider_id']) || !empty($input['resident_id']) || !empty($input['date_from']) || !empty($input['date_to']))
                                 <a href="{{ route('admin.service-orders.index') }}" class="btn btn-outline-secondary btn-sm fw-semibold d-inline-flex align-items-center gap-1 px-3 shadow-sm" style="min-height: 38px; border-radius: 8px;" title="{{ __('Reset filters') }}">
                                     <i class="fa-solid fa-rotate-left"></i>
                                     <span>{{ __('Reset') }}</span>
@@ -769,13 +768,23 @@
                                         </div>
                                     </div>
 
+                                    @php
+                                        $modalIsPaid = $order->paymentState() === 'paid';
+                                    @endphp
+                                    @if(!$modalIsPaid)
+                                        <div class="alert alert-warning d-flex align-items-center gap-2 py-2 px-3 small mb-3" role="alert">
+                                            <i class="fa-solid fa-triangle-exclamation"></i>
+                                            <span>{{ __('Cannot assign a provider or technician to an unpaid order.') }}</span>
+                                        </div>
+                                    @endif
+
                                     <div class="row g-3">
                                         <!-- Provider Selection -->
                                         <div class="col-md-6">
                                             <label class="form-label fw-bold text-dark small mb-1">
                                                 <i class="fa-solid fa-truck-fast text-rounder-orange me-1"></i> {{ __('Choose provider') }}
                                             </label>
-                                            <select class="form-select provider-select" name="provider_profile_id" style="border-radius: 10px; border-color: #ccdcd6; padding: 0.6rem 0.9rem;">
+                                            <select class="form-select provider-select" name="provider_profile_id" @disabled(!$modalIsPaid) style="border-radius: 10px; border-color: #ccdcd6; padding: 0.6rem 0.9rem;">
                                                 <option value="">{{ __('Choose provider') }} ({{ __('Not assigned yet') }})</option>
                                                 @foreach($providers as $provider)
                                                     <option value="{{ $provider->id }}" @selected($order->provider_profile_id === $provider->id)>
@@ -790,7 +799,7 @@
                                             <label class="form-label fw-bold text-dark small mb-1">
                                                 <i class="fa-solid fa-user-gear text-rounder-orange me-1"></i> {{ __('Assign technician') }}
                                             </label>
-                                            <select class="form-select technician-select" name="technician_id" style="border-radius: 10px; border-color: #ccdcd6; padding: 0.6rem 0.9rem;">
+                                            <select class="form-select technician-select" name="technician_id" @disabled(!$modalIsPaid) style="border-radius: 10px; border-color: #ccdcd6; padding: 0.6rem 0.9rem;">
                                                 <option value="">{{ __('No technician / Not assigned') }}</option>
                                                 @foreach($technicians as $tech)
                                                     <option value="{{ $tech->id }}" data-provider-id="{{ $tech->provider_profile_id }}" @selected((int)$order->technician_id === (int)$tech->id)>
