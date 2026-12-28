@@ -45,6 +45,12 @@ class EmergencyAutoAssignmentService
             return null;
         }
 
+        // عدم التعيين التلقائي إلا بعد تأكيد الدفع
+        $emergency->loadMissing('payments.status');
+        if ($emergency->paymentState() !== 'paid') {
+            return null;
+        }
+
         $emergency->loadMissing(['home.city.translations', 'home.city.region', 'emergencyType.translations']);
 
         $assignedStatus = EmergencyRequestStatus::query()

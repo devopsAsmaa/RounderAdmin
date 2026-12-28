@@ -733,9 +733,15 @@ class ProviderPortalService
             ->get();
 
         $selectedStatus = request()->query('status');
+        $selectedPaymentStatus = request()->query('payment_status');
         $query = $this->emergencyAssignments($profile);
         if ($selectedStatus && $visibleStatuses->contains('code', $selectedStatus)) {
             $query->whereHas('emergencyRequest.status', fn (Builder $q) => $q->where('code', $selectedStatus));
+        }
+        if (in_array($selectedPaymentStatus, ['paid', 'unpaid'], true)) {
+            $query->whereHas('emergencyRequest', fn (Builder $q) => $q->filterPaymentStatus($selectedPaymentStatus));
+        } else {
+            $selectedPaymentStatus = null;
         }
 
         return [
@@ -744,6 +750,7 @@ class ProviderPortalService
                 ->paginate(20)->withQueryString(),
             'visibleStatuses' => $visibleStatuses,
             'selectedStatus' => $selectedStatus,
+            'selectedPaymentStatus' => $selectedPaymentStatus,
         ];
     }
 
@@ -1204,6 +1211,7 @@ class ProviderPortalService
                 'emergencyRequest.status.translations',
                 'emergencyRequest.emergencyType.translations',
                 'emergencyRequest.home.city.translations',
+                'emergencyRequest.payments.status',
             ])->select('emergency_provider_assignments.*');
     }
 

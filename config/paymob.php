@@ -19,6 +19,26 @@ return [
     // صور مخصصة لكل Integration ID 
     'method_images' => [
         9059 => 'assets/images/payments/paymob.png',
+        40443 => 'assets/images/payments/online-payment.png',
+        40444 => 'assets/images/payments/apple-pay.png',
+    ],
+
+    // تعريف مخصص لطرق الدفع (الاسم والصورة لكل Integration ID)
+    'methods' => [
+        [
+            'id' => 40443,
+            'code' => 'paymob_40443',
+            'name_ar' => 'الدفع الإلكتروني',
+            'name_en' => 'Online Payment',
+            'image' => 'assets/images/payments/online-payment.png',
+        ],
+        [
+            'id' => 40444,
+            'code' => 'paymob_40444',
+            'name_ar' => 'أبل باي',
+            'name_en' => 'Apple Pay',
+            'image' => 'assets/images/payments/apple-pay.png',
+        ],
     ],
 
 

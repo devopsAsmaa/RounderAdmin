@@ -9,6 +9,7 @@ use App\Modules\Bookings\Models\Booking;
 use App\Modules\Bookings\Models\BookingAdditionalWork;
 use App\Modules\Emergencies\Enums\EmergencyStatusCode;
 use App\Modules\Emergencies\Models\EmergencyRequest;
+use App\Modules\Emergencies\Services\EmergencyAutoAssignmentService;
 use App\Modules\Finance\Enums\PaymentStatusCode;
 use App\Modules\Finance\Models\Payment;
 use App\Modules\Finance\Models\PaymentStatus;
@@ -171,6 +172,16 @@ class BookingPaymentService
             }
 
             $this->setStatus($payment, PaymentStatusCode::Paid);
+
+            // التعيين التلقائي لطلب الطوارئ يتم فقط بعد تأكيد الدفع من الويبهوك
+            if ($payment->emergency_request_id !== null && ! $alreadyPaid) {
+                $emergency = EmergencyRequest::with('payments.status')
+                    ->find($payment->emergency_request_id);
+
+                if ($emergency) {
+                    app(EmergencyAutoAssignmentService::class)->assignIfMatched($emergency);
+                }
+            }
         });
     }
 

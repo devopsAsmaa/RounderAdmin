@@ -147,7 +147,8 @@ class ApiEmergencyRequestService
                 'created_at' => now(),
             ]);
 
-            app(EmergencyAutoAssignmentService::class)->assignIfMatched($emergency);
+            // Auto-assign is triggered only after payment confirmation via Paymob webhook.
+            // app(EmergencyAutoAssignmentService::class)->assignIfMatched($emergency);
 
             return $id;
         });

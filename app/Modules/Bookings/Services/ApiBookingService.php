@@ -17,6 +17,7 @@ use App\Modules\Properties\Models\ResidentHome;
 use App\Modules\Providers\Enums\ContractStatusCode;
 use App\Modules\Providers\Models\ProviderContract;
 use App\Modules\Providers\Models\ProviderProfile;
+use Illuminate\Validation\ValidationException;
 
 use App\Modules\Identity\Models\User;
 use Illuminate\Support\Facades\DB;

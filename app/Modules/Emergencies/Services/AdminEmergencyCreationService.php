@@ -79,7 +79,8 @@ class AdminEmergencyCreationService
                 ...\App\Core\AdminActor::attributes($actor, 'updated_by'), 'note' => 'Created by administrator', 'created_at' => now(),
             ]);
 
-            app(EmergencyAutoAssignmentService::class)->assignIfMatched($emergency);
+            // Auto-assign is triggered only after payment confirmation via Paymob webhook.
+            // app(EmergencyAutoAssignmentService::class)->assignIfMatched($emergency);
         });
         return __('Emergency request received');
     }
